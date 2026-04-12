@@ -26,18 +26,12 @@ class TelegramBotNotifier:
         ).strip()
         self.api_base = f"https://api.telegram.org/bot{self.bot_token}"
 
-    def telegram_send_text_message(
-        self,
-        text: str,
-        chat_id: str = "",
-        parse_mode: Optional[str] = None,
-    ) -> str:
+    def telegram_send_text_message(self, text: str, chat_id: str = "") -> str:
         """Send a text message to Telegram.
 
         Args:
             text: Message text to send.
             chat_id: Target chat id. Uses TELEGRAM_CHAT_ID when omitted.
-            parse_mode: Optional "HTML" or "MarkdownV2" (see Telegram sendMessage docs).
 
         Returns:
             Result status with message id or error details.
@@ -55,17 +49,13 @@ class TelegramBotNotifier:
                 "Set TELEGRAM_CHAT_ID in .env or pass chat_id explicitly."
             )
 
-        payload: dict = {
-            "chat_id": target_chat_id,
-            "text": text,
-        }
-        if parse_mode:
-            payload["parse_mode"] = parse_mode
-
         try:
             response = requests.post(
                 f"{self.api_base}/sendMessage",
-                json=payload,
+                json={
+                    "chat_id": target_chat_id,
+                    "text": text,
+                },
                 timeout=10,
             )
             data = response.json()
