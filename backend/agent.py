@@ -7,10 +7,9 @@ Pattern: Use ConnectOnion email tools + Memory system + Calendar + Shell + Plugi
 
 import os
 from connectonion import Agent, Memory, WebFetch, Shell, TodoList, host
-from connectonion.useful_plugins import re_act, skills
-from plugins import web_approval_plugin, show_urgency_command_plugin
-from plugins.system_reminder import system_reminder
-from tools import TelegramBotNotifier, show_urgency_log, sync_inbox, show_weekly_summary
+from connectonion.useful_plugins import re_act
+from plugins import web_approval_plugin
+from tools import TelegramBotNotifier
 
 
 # Create shared tool instances
@@ -26,7 +25,7 @@ has_gmail = os.getenv("LINKED_GMAIL", "").lower() == "true"
 has_outlook = os.getenv("LINKED_OUTLOOK", "").lower() == "true"
 
 tools = []
-plugins = [re_act, system_reminder, show_urgency_command_plugin, skills]
+plugins = [re_act]
 
 # Prefer Gmail if both are linked (can only use one due to method name conflicts)
 if has_gmail:
@@ -92,18 +91,7 @@ def init_crm_database(
 
 
 # Add remaining tools to the list
-tools.extend(
-    [
-        memory,
-        shell,
-        todo,
-        telegram_notifier,
-        show_urgency_log,
-        show_weekly_summary,
-        sync_inbox,
-        init_crm_database,
-    ]
-)
+tools.extend([memory, shell, todo, telegram_notifier, init_crm_database])
 
 # Create main agent
 agent = Agent(
