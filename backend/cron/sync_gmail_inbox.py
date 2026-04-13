@@ -190,6 +190,7 @@ def _detect_spam_newsletters(emails_csv: Path, project_root: Path) -> None:
 
         if not new_emails:
             _log("[SPAM] No new emails since last scan – skipping spam detection")
+            memory.write_memory("last-scan-timestamp", now_utc.isoformat())
             return
 
         _log(f"[SPAM] Classifying {len(new_emails)} new email(s) via LLM …")
