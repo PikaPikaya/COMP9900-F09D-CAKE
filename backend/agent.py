@@ -15,7 +15,14 @@ from connectonion.useful_plugins import re_act, skills
 from plugins import web_approval_plugin, show_urgency_command_plugin
 from plugins.system_reminder import system_reminder
 from plugins.writing_style import writing_style_plugin
-from tools import TelegramBotNotifier, show_urgency_log, sync_inbox, show_weekly_summary
+from tools import (
+    TelegramBotNotifier,
+    show_urgency_log,
+    sync_inbox,
+    show_weekly_summary,
+    meeting_summary,
+    show_spam_newsletters,
+)
 from tools.writing_style import get_writing_style
 
 
@@ -179,6 +186,8 @@ tools.extend(
         show_weekly_summary,
         sync_inbox,
         get_writing_style,
+        meeting_summary,
+        show_spam_newsletters,
     ]
 )
 
