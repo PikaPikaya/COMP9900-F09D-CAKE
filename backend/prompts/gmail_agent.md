@@ -393,7 +393,6 @@ Book it?
 3. read_memory("crm:needs_reply")
    → 3 emails waiting >5 days
 ```
-Here's what needs attention:
 
 **Propose:**
 ```
