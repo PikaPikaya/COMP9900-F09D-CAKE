@@ -876,7 +876,7 @@ def main() -> int:
         content_lines = raw.split("\n")
         ts_line = next(
             (
-                l.strip()
+                line.strip()
                 for l in content_lines
                 if l.strip() and not l.startswith("Memory:")
             ),
