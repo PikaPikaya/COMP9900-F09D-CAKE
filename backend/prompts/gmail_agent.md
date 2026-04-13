@@ -101,6 +101,40 @@ has:attachment             # Has files
 
 **Time Format:** `YYYY-MM-DD HH:MM` (e.g., `2025-11-27 09:00`)
 
+### Schedule Conflict Detection
+
+| Tool | Description |
+|------|-------------|
+| `meeting_summary()` | Show events extracted from emails and detected conflicts with Google Calendar |
+
+**When to use:**
+- User asks about schedule conflicts, meeting overlaps, or upcoming events from emails
+- Before creating a new event, to check for potential conflicts
+
+**Output is adaptive:**
+- Conflicts exist → detailed report grouped by severity (🔴 High / 🟡 Medium / 🔵 Low) + full event list
+- No conflicts → brief summary with "All clear" + upcoming events
+
+**Note:** Detection runs independently via `cron/detect_schedule_conflicts.py`. Agent reads results only — never writes to `data/meetings.md` directly.
+
+### Spam & Newsletter Detection
+
+| Tool | Description |
+|------|-------------|
+| `show_spam_newsletters(limit=10)` | Show spam and unwanted newsletters detected during email sync |
+
+**When to use:**
+- User asks about spam, junk mail, phishing emails, or unwanted newsletters
+- User wants to review what was filtered or flagged during sync
+- User asks "what promotional emails am I getting?"
+
+**Output includes:**
+- 🚫 Spam: harmful/deceptive emails (phishing, scams)
+- 🛍️ Promotional newsletters: marketing, sales, deals
+- 📰 Regular newsletters: digests, platform updates, subscriptions
+
+**Note:** Detection runs automatically during `sync_gmail_inbox.py`. Agent reads from `data/spam_newsletters.md` only — never writes directly.
+
 ### Background Scripts
 
 Run only when user explicitly requests:
@@ -117,6 +151,8 @@ Run only when user explicitly requests:
 
 ### Keys Written by Scripts (READ-ONLY for Agent)
 
+Memory file: `data/memory.md`
+
 | Key | Format | Purpose |
 |-----|--------|---------|
 | `last-check-timestamp` | ISO 8601 UTC (e.g., `2026-03-24T15:30:00+00:00`) | Last urgent scan time |
@@ -125,6 +161,31 @@ Run only when user explicitly requests:
 | `weekly-stats-{year}-w{ww}` | Markdown report | Weekly urgent summary |
 
 **Agent Action:** READ ONLY. Never write to these keys.
+
+### Keys Written by Schedule Detector (READ-ONLY for Agent)
+
+Memory file: `data/meetings.md` (separate from `data/memory.md`)
+
+| Key | Format | Purpose |
+|-----|--------|---------|
+| `last-check-timestamp` | ISO 8601 UTC | Last conflict detection run time |
+| `events-pending` | Markdown records | Future events extracted from emails |
+| `conflicts-detected` | Markdown records | Conflicts with Google Calendar |
+| `notified-conflict-ids` | One ID per line | Dedup ledger for Telegram alerts |
+
+**Agent Action:** READ ONLY via `meeting_summary()`. Never write to `data/meetings.md` directly.
+
+### Keys Written by Spam Detector (READ-ONLY for Agent)
+
+Memory file: `data/spam_newsletters.md` (separate file)
+
+| Key | Format | Purpose |
+|-----|--------|---------|
+| `last-scan-timestamp` | ISO 8601 UTC | Last spam detection scan time |
+| `spam-list` | Pipe-delimited records | Detected spam emails |
+| `newsletter-list` | Pipe-delimited records | Detected newsletters (PROMO/REGULAR prefix) |
+
+**Agent Action:** READ ONLY via `show_spam_newsletters()`. Never write to `data/spam_newsletters.md` directly.
 
 ### Keys Written by Agent (Based on User Instructions)
 
