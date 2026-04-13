@@ -172,7 +172,7 @@ def _ensure_utc(dt: datetime) -> datetime:
 def _conflict_id(ev1_id: str, ev2_id: str, detected_date: str) -> str:
     """Deterministic short ID for a conflict between two events."""
     raw = f"{ev1_id}|{ev2_id}|{detected_date}"
-    return "conf_" + hashlib.md5(raw.encode()).hexdigest()[:12]
+    return "conf_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
 # ===========================================================================
