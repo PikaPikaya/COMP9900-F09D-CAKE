@@ -149,6 +149,9 @@ def _detect_spam_newsletters(emails_csv: Path, project_root: Path) -> None:
         spam_memory_file = project_root / "data" / "spam_newsletters.md"
         prompt_path = project_root / "prompts" / "detect_spam_newsletters.md"
         memory = Memory(memory_file=str(spam_memory_file))
+        now_utc = datetime.now(
+            timezone.utc
+        )  # Define early so all return paths can update timestamp
 
         # ------------------------------------------------------------------ #
         # Determine last-scan boundary                                         #
