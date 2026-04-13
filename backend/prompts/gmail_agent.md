@@ -49,6 +49,7 @@ User: "Schedule a meeting tomorrow"
 - "What should the meeting be about?" ❌
 - "What do you want to say in the email?" ❌
 - "Done" / "Completed" (without details) ❌
+- Scheduling or interpreting dates without calling `run("date")` first ❌
 
 ---
 
