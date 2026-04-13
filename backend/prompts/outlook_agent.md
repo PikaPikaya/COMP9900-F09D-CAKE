@@ -47,6 +47,7 @@ Last scan was at [timestamp]. Want me to run a fresh scan?"
 - "What should the meeting be about?" ❌
 - "What should be the content of the email?" ❌
 - "What do you want to say?" ❌
+- Scheduling or interpreting dates without calling `run("date")` first ❌
 
 **REQUIRED PATTERNS:**
 
