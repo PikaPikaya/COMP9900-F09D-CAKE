@@ -14,7 +14,9 @@ from connectonion import Agent, Memory, WebFetch, Shell, TodoList, host
 from connectonion.useful_plugins import re_act, skills
 from plugins import web_approval_plugin, show_urgency_command_plugin
 from plugins.system_reminder import system_reminder
+from plugins.writing_style import writing_style_plugin
 from tools import TelegramBotNotifier, show_urgency_log, sync_inbox, show_weekly_summary
+from tools.writing_style import get_writing_style
 
 
 # Create shared tool instances
@@ -30,7 +32,13 @@ has_gmail = os.getenv("LINKED_GMAIL", "").lower() == "true"
 has_outlook = os.getenv("LINKED_OUTLOOK", "").lower() == "true"
 
 tools = []
-plugins = [re_act, system_reminder, show_urgency_command_plugin, skills]
+plugins = [
+    re_act,
+    system_reminder,
+    show_urgency_command_plugin,
+    skills,
+    writing_style_plugin,
+]
 
 # Prefer Gmail if both are linked (can only use one due to method name conflicts)
 if has_gmail:
@@ -170,6 +178,7 @@ tools.extend(
         show_urgency_log,
         show_weekly_summary,
         sync_inbox,
+        get_writing_style,
     ]
 )
 

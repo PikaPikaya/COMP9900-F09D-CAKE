@@ -182,6 +182,36 @@ client@partner.com: Project Manager
 write_memory("contact:lisa@notion.so", "Enterprise sales at Notion. Deal: $15/user, 50 seats min. Contract sent Nov 20, no response yet.")
 ```
 
+### Keys Written by CRM Agents
+
+## Writing Style Guide
+
+When drafting emails, use `get_writing_style(recipient_email)` to retrieve style guidelines.
+
+### Email Drafting Workflow
+1. Search for recipient's email history
+2. **Call `get_writing_style(recipient_email)` to get style guidelines** ← This call is visible in frontend
+3. Draft email following the style guidelines
+4. Show draft to user for approval
+
+### Style Profile Format
+Each recipient has a profile in `data/writing_style.md`:
+```
+## writing-style:alice@example.com
+
+**Tone:** semi-formal, warm
+**Greeting:** "Hi {name},"
+**Closing:** "Best regards,"
+**Common phrases:** "Looking forward to", "Please let me know"
+```
+
+### When Style Is Not Found
+If `get_writing_style()` returns "No style found":
+- Use professional, semi-formal tone
+- Default greeting: "Hi {name}," or "Dear {name},"
+- Default closing: "Best regards," or "Thanks,"
+- The style will be extracted and saved after sending
+
 ---
 
 ## Workflow Examples
@@ -267,6 +297,7 @@ Book it?
 3. read_memory("crm:needs_reply")
    → 3 emails waiting >5 days
 ```
+Here's what needs attention:
 
 **Propose:**
 ```

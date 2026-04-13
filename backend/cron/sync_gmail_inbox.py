@@ -72,7 +72,7 @@ def _run_crm_analysis(new_contacts: List[str]) -> None:
         new_contacts: List of new contact email addresses.
     """
     try:
-        from connectonion import Agent, Memory, WebFetch
+        from connectonion import Agent, Memory
 
         if not new_contacts:
             _log("[CRM] No new contacts to analyze")
@@ -83,14 +83,13 @@ def _run_crm_analysis(new_contacts: List[str]) -> None:
         # Create tool instances
         project_root = Path(__file__).resolve().parent.parent
         memory = Memory(memory_file=str(project_root / "data" / "memory.md"))
-        web = WebFetch()
         gmail = Gmail()
 
-        # Create CRM sync agent
+        # Create CRM sync agent (no WebFetch - use email pattern matching for speed)
         crm_sync = Agent(
             name="crm-sync",
             system_prompt=str(project_root / "prompts" / "crm_sync.md"),
-            tools=[gmail, memory, web],
+            tools=[gmail, memory],
             max_iterations=20,
             model="co/gemini-3-flash-preview",
             log=False,
@@ -101,9 +100,8 @@ def _run_crm_analysis(new_contacts: List[str]) -> None:
         result = crm_sync.input(
             f"Analyze these new contacts and update memory: {contacts_str}\n"
             "1. Read existing memory first\n"
-            "2. Analyze each new contact (domain, categorize)\n"
-            "3. Update contacts.csv with type, priority, notes, tags\n"
-            "4. Merge new contacts into memory"
+            "2. Read contacts.csv and categorize by email pattern\n"
+            "3. Update memory with categorized contacts"
         )
 
         _log(f"[CRM] Analysis completed: {result[:150]}...")

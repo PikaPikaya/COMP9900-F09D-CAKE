@@ -2,9 +2,9 @@
 Urgent Email Detection Script
 
 Purpose:
-- Read emails from data/emails.csv
+- Fetch emails directly from Gmail API (since last check)
 - Detect urgent emails using LLM (batch processing)
-- Store results in memory.md using 7 standard keys
+- Store results in memory.md using standard keys
 - Send Telegram notifications for new urgent emails
 - Prevent duplicate notifications
 
@@ -18,7 +18,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import csv
 import os
 import re
 import sys
@@ -176,45 +175,94 @@ def _filter_emails_for_urgency(
     return kept, stats
 
 
-def _read_emails_csv(csv_path: Path, after_timestamp: datetime) -> list[dict]:
-    """Read emails from CSV, filter by timestamp.
+def _fetch_emails_from_gmail(
+    after_timestamp: datetime, max_results: int = 500
+) -> list[dict]:
+    """Fetch emails directly from Gmail API after given timestamp.
 
     Args:
-        csv_path: Path to emails.csv
-        after_timestamp: Only return emails after this timestamp
+        after_timestamp: Only fetch emails after this time
+        max_results: Maximum number of emails to fetch
 
     Returns:
         List of email dicts with keys: id, thread_id, from_email, to_email,
         subject, date, snippet, parsed_date
     """
-    if not csv_path.exists():
-        _log(f"ERROR: emails.csv not found at {csv_path}")
+    from connectonion import Gmail
+
+    gmail = Gmail()
+    service = gmail._get_service()
+
+    # Build query - Gmail uses YYYY/MM/DD format
+    after_date = after_timestamp.strftime("%Y/%m/%d")
+    query = f"after:{after_date}"
+
+    # Fetch message IDs with pagination
+    messages = []
+    page_token = None
+    while len(messages) < max_results:
+        results = (
+            service.users()
+            .messages()
+            .list(
+                userId="me",
+                q=query,
+                maxResults=min(100, max_results - len(messages)),
+                pageToken=page_token,
+            )
+            .execute()
+        )
+
+        batch = results.get("messages", [])
+        if not batch:
+            break
+        messages.extend(batch)
+        page_token = results.get("nextPageToken")
+        if not page_token:
+            break
+
+    if not messages:
         return []
 
+    # Fetch metadata for each message
     emails = []
-    with open(csv_path, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            parsed_date = _parse_email_date(row.get("date", ""))
-
-            # Skip if can't parse date or too old
-            if parsed_date is None:
-                continue
-            if parsed_date <= after_timestamp:
-                continue
-
-            emails.append(
-                {
-                    "id": row.get("id", ""),
-                    "thread_id": row.get("thread_id", ""),
-                    "from_email": row.get("from_email", ""),
-                    "to_email": row.get("to_email", ""),
-                    "subject": row.get("subject", ""),
-                    "date": row.get("date", ""),
-                    "snippet": row.get("snippet", ""),
-                    "parsed_date": parsed_date,
-                }
+    for msg in messages:
+        try:
+            message = (
+                service.users()
+                .messages()
+                .get(
+                    userId="me",
+                    id=msg["id"],
+                    format="metadata",
+                    metadataHeaders=["From", "To", "Subject", "Date"],
+                )
+                .execute()
             )
+
+            headers = {
+                h["name"]: h["value"]
+                for h in message.get("payload", {}).get("headers", [])
+            }
+            parsed_date = _parse_email_date(headers.get("Date", ""))
+
+            # Only include emails actually after the timestamp
+            if parsed_date and parsed_date > after_timestamp:
+                emails.append(
+                    {
+                        "id": msg["id"],
+                        "thread_id": message.get("threadId", ""),
+                        "from_email": headers.get("From", ""),
+                        "to_email": headers.get("To", ""),
+                        "subject": headers.get("Subject", ""),
+                        "date": headers.get("Date", ""),
+                        "snippet": message.get("snippet", ""),
+                        "parsed_date": parsed_date,
+                    }
+                )
+        except Exception as exc:
+            _log(f"WARNING: Failed to fetch message {msg['id']}: {exc}")
+            continue
 
     # Sort by date ascending (oldest first)
     emails.sort(key=lambda e: e["parsed_date"])
@@ -281,11 +329,21 @@ def _format_emails_for_llm(
     return "\n".join(lines)
 
 
+import html
+
+
 def _escape_telegram_html(text: str) -> str:
-    """Escape user-controlled text for Telegram HTML parse_mode."""
+    """Escape user-controlled text for Telegram HTML parse_mode.
+
+    Handles double-escaping: first decodes HTML entities (e.g., &#39; → '),
+    then escapes Telegram special characters.
+    """
     if not text:
         return ""
-    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    # Step 1: Decode HTML entities (Gmail API returns HTML-encoded text)
+    text = html.unescape(str(text))
+    # Step 2: Escape Telegram special characters
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _format_telegram_alert(email: dict, urgency_item: UrgentEmailItem) -> str:
@@ -667,7 +725,6 @@ def main() -> int:
     data_dir = PROJECT_ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    emails_csv = data_dir / "emails.csv"
     memory_file = data_dir / "memory.md"
 
     # Initialize tools
@@ -707,10 +764,10 @@ def main() -> int:
             last_check = datetime.now(timezone.utc) - timedelta(days=args.days_back)
 
     # ========================================================================
-    # Step 2: Read new emails from CSV
+    # Step 2: Fetch new emails from Gmail API
     # ========================================================================
-    _log(f"Reading emails from {emails_csv}...")
-    new_emails = _read_emails_csv(emails_csv, last_check)
+    _log(f"Fetching emails from Gmail API (after {last_check.isoformat()})...")
+    new_emails = _fetch_emails_from_gmail(last_check, max_results=500)
 
     if not new_emails:
         _log("No new emails to process.")
