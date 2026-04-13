@@ -425,7 +425,6 @@ def _times_conflict(
         return "time_overlap", mins
 
     # 2. Check buffer-zone conflict
-    buf = timedelta(minutes=buffer_minutes)
     # Gap between the two events (always non-negative here)
     if ea <= sb:
         gap = (sb - ea).total_seconds() / 60
