@@ -36,3 +36,22 @@ Formatting rules:
 - If `name` equals the email local-part (no real name), display the full email only.
 - Truncate tags to the first 2 values if more than 2 are present.
 - `notes` column is omitted from the table; only surface it if the user asks about a specific contact.
+
+## Sections
+
+After the table, add a brief **Highlights** block (2–4 lines max):
+
+```
+### Highlights
+- Most frequent: <name> — <freq> interactions
+- Recent contact: <name> (<last_contact date>)
+- People contacts: N  |  Services: N  |  Notifications filtered: N
+```
+
+## Edge Cases
+
+When no contacts file exists:
+- Return: "No contact data found. Run `python cron/sync_gmail_inbox.py` to sync your inbox first."
+
+When the contact list is empty after filtering:
+- Return: "No significant contacts found yet. More interactions are needed to build your contact list."
