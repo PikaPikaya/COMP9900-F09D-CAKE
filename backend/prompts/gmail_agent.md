@@ -76,7 +76,7 @@ Pre-packaged workflows. Use these for common tasks.
 
 | Tool | Description |
 |------|-------------|
-| `run("date")` | Get current date/time. **Always call before scheduling.** |
+| `run("date")` | Get current date/time. **🚨 MANDATORY before ANY time-related operation.** |
 | `read_memory(key)` | Read saved info |
 | `write_memory(key, content)` | Save info |
 | `list_memories()` | List all memory keys |
