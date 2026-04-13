@@ -63,43 +63,58 @@ def sync_inbox(days_back: int = 5, timeout_seconds: int = 300) -> str:
 
     if proc.returncode != 0:
         # Show the most useful part of the error log.
-        err_line = _extract(r"ERROR:\s*(.+)", full_text) or (stderr.splitlines()[-1] if stderr else "")
+        err_line = _extract(r"ERROR:\s*(.+)", full_text) or (
+            stderr.splitlines()[-1] if stderr else ""
+        )
         return f"Sync script exited with code {proc.returncode}. Error: {err_line}"
 
-    # Expected lines:
-    # [run #1] Synced: X new, Y updated. Total emails in cache: Z
-    # [run #1] Contacts: A new, B updated. Total contacts in cache: C
-    emails_new = _extract(r"Synced:\s*(\d+)\s+new,\s*(\d+)\s+updated\.\s+Total emails in cache:\s*(\d+)", full_text)
-    # Above returns only first group; extract all with separate regex:
+    # Expected lines (new format from official sync_emails/sync_contacts):
+    # [run #1] Synced X new emails (from Y total in last N days). Cache now has Z emails.
+    # [run #1] Synced N contacts (X new, Y updated, Z unchanged)
+
+    # Extract email sync metrics
     m_emails = re.search(
-        r"Synced:\s*(\d+)\s+new,\s*(\d+)\s+updated\.\s*Total emails in cache:\s*(\d+)",
+        r"Synced\s+(\d+)\s+new emails\s+\(from\s+(\d+)\s+total.*?\)\.\s*Cache now has\s+(\d+)\s+emails",
         full_text,
         flags=re.IGNORECASE,
     )
     if m_emails:
         emails_new_count = m_emails.group(1)
-        emails_updated_count = m_emails.group(2)
         emails_total_count = m_emails.group(3)
     else:
         emails_new_count = None
-        emails_updated_count = None
         emails_total_count = None
 
+    # Extract contact sync metrics
     m_contacts = re.search(
-        r"Contacts:\s*(\d+)\s+new,\s*(\d+)\s+updated\.\s*Total contacts in cache:\s*(\d+)",
+        r"Synced\s+(\d+)\s+contacts\s+\((\d+)\s+new,\s*(\d+)\s+updated,\s*(\d+)\s+unchanged\)",
         full_text,
         flags=re.IGNORECASE,
     )
     if m_contacts:
-        contacts_new_count = m_contacts.group(1)
-        contacts_updated_count = m_contacts.group(2)
-        contacts_total_count = m_contacts.group(3)
+        contacts_total_count = m_contacts.group(1)
+        contacts_new_count = m_contacts.group(2)
+        contacts_updated_count = m_contacts.group(3)
     else:
         contacts_new_count = None
         contacts_updated_count = None
         contacts_total_count = None
 
-    mode_new = _extract(r"mode=once.*days_back=([0-9]+)", full_text) or _extract(r"mode=interval.*days_back=([0-9]+)", full_text)
+    mode_new = _extract(r"mode=once.*days_back=([0-9]+)", full_text) or _extract(
+        r"mode=interval.*days_back=([0-9]+)", full_text
+    )
+
+    # Extract new contacts list
+    m_new_contacts = re.search(
+        r"New contacts:\s*(.+)",
+        full_text,
+        flags=re.IGNORECASE,
+    )
+    new_contacts_list = m_new_contacts.group(1).strip() if m_new_contacts else None
+
+    # Check if CRM analysis completed
+    crm_completed = "CRM analysis completed" in full_text
+    crm_timeout = "CRM analysis still running" in full_text
 
     lines = ["Sync completed."]
     if mode_new:
@@ -107,17 +122,26 @@ def sync_inbox(days_back: int = 5, timeout_seconds: int = 300) -> str:
 
     if emails_new_count is not None:
         lines.append(
-            f"Emails synced: {emails_new_count} new, {emails_updated_count} updated. Total in cache: {emails_total_count}."
+            f"Emails synced: {emails_new_count} new. Total in cache: {emails_total_count}."
         )
     else:
         lines.append("Emails synced: (metrics not found in script output).")
 
     if contacts_new_count is not None:
         lines.append(
-            f"Contacts updated: {contacts_new_count} new, {contacts_updated_count} updated. Total in cache: {contacts_total_count}."
+            f"Contacts synced: {contacts_new_count} new, {contacts_updated_count} updated. Total: {contacts_total_count}."
         )
     else:
-        lines.append("Contacts updated: (metrics not found in script output).")
+        lines.append("Contacts synced: (metrics not found in script output).")
+
+    if new_contacts_list:
+        lines.append(f"New contacts: {new_contacts_list}")
+    else:
+        lines.append("No new contacts found.")
+
+    if crm_completed:
+        lines.append("CRM analysis completed - new contacts have been categorized.")
+    elif crm_timeout:
+        lines.append("CRM analysis still running in background.")
 
     return "\n".join(lines)
-

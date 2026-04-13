@@ -20,9 +20,10 @@ The contacts.csv has these fields - **fill them in when analyzing contacts**:
 
 ## Your Tasks (Complete All 5 Steps)
 
-### Step 1: Extract Contact List
-- Use `get_all_contacts(max_emails, exclude_domains="your-org.com,your-company.ai")`
-- Pass your organization's domains to exclude internal addresses
+### Step 1: Read Contact List from CSV
+- **DO NOT call get_all_contacts()** - data is already synced to contacts.csv
+- Read contacts.csv directly using `read_file("data/contacts.csv")` or shell command
+- Parse the CSV content to get the contact list
 - Save the raw list: `write_memory("crm:all_contacts", contacts_result)`
 
 ### Step 2: Domain Analysis (Use WebFetch)

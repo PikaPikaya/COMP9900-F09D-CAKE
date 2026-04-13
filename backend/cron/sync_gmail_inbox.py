@@ -1,8 +1,10 @@
 """
-Gmail inbox sync to local data/emails.csv.
+Gmail inbox sync to local data/emails.csv and data/contacts.csv.
 
 Purpose:
-- Keep local cache in sync with Gmail inbox (metadata + snippet only).
+- Keep local cache in sync with Gmail inbox (metadata + body).
+- Sync contacts with CRM data preservation.
+- Analyze new contacts and update memory.
 
 Default: run one sync and exit.
 Optional: pass --interval-seconds N to repeat every N seconds until stopped (SIGINT/SIGTERM).
@@ -20,9 +22,11 @@ import csv
 import os
 import signal
 import sys
+import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
+from typing import List
 
 from connectonion import Gmail
 
@@ -35,33 +39,77 @@ def _log(message: str) -> None:
     print(f"[{_now()}] {message}", flush=True)
 
 
-def _extract_email_address(raw: str) -> str:
-    """Extract email address from 'Name <email@domain.com>' format.
-    
-    Args:
-        raw: Raw email string (e.g., "John Doe <john@example.com>")
-    
-    Returns:
-        Email address in lowercase (e.g., "john@example.com")
-    """
-    import re
-    matches = re.findall(r'[\w.+-]+@[\w.-]+\.\w+', raw)
-    return matches[0].lower() if matches else raw.lower()
+def _get_existing_emails(contacts_csv: Path) -> set:
+    """Read existing email addresses from contacts.csv."""
+    existing = set()
+    if contacts_csv.exists() and contacts_csv.stat().st_size > 0:
+        with open(contacts_csv, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                email = row.get("email", "").strip().lower()
+                if email:
+                    existing.add(email)
+    return existing
 
 
-def _extract_display_name(raw: str) -> str:
-    """Extract display name from 'Name <email>' format.
-    
+def _get_new_contacts(contacts_csv: Path, existing_emails: set) -> List[str]:
+    """Compare contacts.csv with existing emails to find new contacts."""
+    new_contacts = []
+    if contacts_csv.exists() and contacts_csv.stat().st_size > 0:
+        with open(contacts_csv, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                email = row.get("email", "").strip().lower()
+                if email and email not in existing_emails:
+                    new_contacts.append(email)
+    return new_contacts
+
+
+def _run_crm_analysis(new_contacts: List[str]) -> None:
+    """Analyze new contacts and update memory.
+
     Args:
-        raw: Raw email string
-    
-    Returns:
-        Display name or empty string
+        new_contacts: List of new contact email addresses.
     """
-    if "<" in raw and ">" in raw:
-        name = raw[:raw.index("<")].strip()
-        return name.strip('"').strip("'").strip()
-    return ""
+    try:
+        from connectonion import Agent, Memory, WebFetch
+
+        if not new_contacts:
+            _log("[CRM] No new contacts to analyze")
+            return
+
+        _log(f"[CRM] Starting analysis for {len(new_contacts)} new contacts...")
+
+        # Create tool instances
+        project_root = Path(__file__).resolve().parent.parent
+        memory = Memory(memory_file=str(project_root / "data" / "memory.md"))
+        web = WebFetch()
+        gmail = Gmail()
+
+        # Create CRM sync agent
+        crm_sync = Agent(
+            name="crm-sync",
+            system_prompt=str(project_root / "prompts" / "crm_sync.md"),
+            tools=[gmail, memory, web],
+            max_iterations=20,
+            model="co/gemini-3-flash-preview",
+            log=False,
+        )
+
+        # Run analysis with specific new contacts
+        contacts_str = ", ".join(new_contacts)
+        result = crm_sync.input(
+            f"Analyze these new contacts and update memory: {contacts_str}\n"
+            "1. Read existing memory first\n"
+            "2. Analyze each new contact (domain, categorize)\n"
+            "3. Update contacts.csv with type, priority, notes, tags\n"
+            "4. Merge new contacts into memory"
+        )
+
+        _log(f"[CRM] Analysis completed: {result[:150]}...")
+
+    except Exception as exc:
+        _log(f"[CRM] Analysis failed: {exc}")
 
 
 def _parse_args() -> argparse.Namespace:
@@ -80,6 +128,12 @@ def _parse_args() -> argparse.Namespace:
         type=int,
         default=5,
         help="How many days of emails to include when syncing (default: 5)",
+    )
+    parser.add_argument(
+        "--exclude-domains",
+        type=str,
+        default="",
+        help="Comma-separated domains to exclude from contacts (e.g., 'mycompany.com,myorg.ai')",
     )
     return parser.parse_args()
 
@@ -106,9 +160,8 @@ def main() -> int:
     if linked_gmail and linked_gmail != "true":
         _log("WARNING: LINKED_GMAIL is not true, sync may fail without Gmail auth.")
 
-    # Use custom emails_csv path to avoid 'body' field that breaks CSV format
-    # We'll manually write with snippet only (matching get_all_contacts format)
-    gmail = Gmail(emails_csv=None, contacts_csv=str(contacts_csv))
+    # Initialize Gmail with CSV paths
+    gmail = Gmail(emails_csv=str(emails_csv), contacts_csv=str(contacts_csv))
 
     stop = {"requested": False}
 
@@ -121,10 +174,13 @@ def main() -> int:
 
     _log("Starting Gmail inbox sync job")
     _log(f"emails_csv={emails_csv}")
+    _log(f"contacts_csv={contacts_csv}")
     if args.interval_seconds is None:
         _log(f"mode=once, days_back={args.days_back}")
     else:
-        _log(f"mode=interval every {args.interval_seconds}s, days_back={args.days_back}")
+        _log(
+            f"mode=interval every {args.interval_seconds}s, days_back={args.days_back}"
+        )
 
     run_count = 0
     while not stop["requested"]:
@@ -132,197 +188,44 @@ def main() -> int:
         try:
             _log(f"[run #{run_count}] syncing...")
 
-            # Sync emails manually to control CSV format (UPSERT mode)
-            # Get Gmail service
-            service = gmail._get_service()
-            
-            # Read existing emails into dict (id -> row)
-            existing_emails = {}
-            if emails_csv.exists():
-                with open(emails_csv, "r", encoding="utf-8") as f:
-                    reader = csv.DictReader(f)
-                    for row in reader:
-                        # Only keep rows with valid id
-                        if row.get("id"):
-                            existing_emails[row["id"]] = row
-            
-            # Build query for date range
-            after_date = (datetime.now() - timedelta(days=args.days_back)).strftime("%Y/%m/%d")
-            query = f"after:{after_date}"
-            
-            # Fetch email IDs
-            messages = []
-            page_token = None
-            while True:
-                results = service.users().messages().list(
-                    userId="me",
-                    q=query,
-                    maxResults=100,
-                    pageToken=page_token
-                ).execute()
-                messages.extend(results.get("messages", []))
-                page_token = results.get("nextPageToken")
-                if not page_token:
-                    break
-            
-            if not messages:
-                _log(f"[run #{run_count}] No emails in date range")
+            # Read existing contacts BEFORE sync to identify new ones later
+            existing_emails_before = _get_existing_emails(contacts_csv)
+
+            # Sync emails using official method (includes body)
+            email_result = gmail.sync_emails(days_back=args.days_back)
+            _log(f"[run #{run_count}] {email_result}")
+
+            # Sync contacts using official method (preserves CRM data)
+            contact_result = gmail.sync_contacts(exclude_domains=args.exclude_domains)
+            _log(f"[run #{run_count}] {contact_result}")
+
+            # Identify new contacts by comparing before and after
+            new_contacts = _get_new_contacts(contacts_csv, existing_emails_before)
+            if new_contacts:
+                _log(f"[run #{run_count}] New contacts: {', '.join(new_contacts)}")
             else:
-                # Fetch details for all messages (upsert mode)
-                updated_count = 0
-                new_count = 0
-                
-                # Track contacts for incremental update
-                contact_activity = {}  # email -> {"name": str, "last_contact": str, "count": int}
-                
-                for msg in messages:
-                    message = service.users().messages().get(
-                        userId="me",
-                        id=msg["id"],
-                        format="metadata",
-                        metadataHeaders=["From", "To", "Subject", "Date"]
-                    ).execute()
-                    
-                    headers = {h["name"]: h["value"] for h in message.get("payload", {}).get("headers", [])}
-                    
-                    email_data = {
-                        "id": msg["id"],
-                        "thread_id": message.get("threadId", ""),
-                        "from_email": headers.get("From", ""),
-                        "to_email": headers.get("To", ""),
-                        "subject": headers.get("Subject", ""),
-                        "date": headers.get("Date", ""),
-                        "snippet": message.get("snippet", ""),
-                    }
-                    
-                    # Extract contacts from From and To fields
-                    from_raw = headers.get("From", "")
-                    to_raw = headers.get("To", "")
-                    date_str = headers.get("Date", "")
-                    
-                    for raw_field in [from_raw, to_raw]:
-                        if not raw_field:
-                            continue
-                        
-                        # Handle multiple recipients in To field
-                        for part in raw_field.split(","):
-                            email_addr = _extract_email_address(part.strip())
-                            if not email_addr or "@" not in email_addr:
-                                continue
-                            
-                            display_name = _extract_display_name(part.strip())
-                            
-                            if email_addr not in contact_activity:
-                                contact_activity[email_addr] = {
-                                    "name": display_name,
-                                    "last_contact": date_str,
-                                    "count": 0,
-                                }
-                            
-                            # Update to latest date and increment count
-                            contact_activity[email_addr]["count"] += 1
-                            if date_str:
-                                # Keep most recent date
-                                contact_activity[email_addr]["last_contact"] = date_str
-                    
-                    # Upsert: update if exists, add if new
-                    if msg["id"] in existing_emails:
-                        existing_emails[msg["id"]] = email_data
-                        updated_count += 1
-                    else:
-                        existing_emails[msg["id"]] = email_data
-                        new_count += 1
-                
-                # Write all emails back to CSV (complete rewrite)
-                fieldnames = ["id", "thread_id", "from_email", "to_email", "subject", "date", "snippet"]
-                
-                # Ensure all rows have exactly these fields
-                clean_rows = []
-                for email_dict in existing_emails.values():
-                    clean_row = {field: email_dict.get(field, "") for field in fieldnames}
-                    clean_rows.append(clean_row)
-                
-                with open(emails_csv, "w", newline="", encoding="utf-8") as f:
-                    writer = csv.DictWriter(f, fieldnames=fieldnames)
-                    writer.writeheader()
-                    writer.writerows(clean_rows)
-                
-                _log(
-                    f"[run #{run_count}] Synced: {new_count} new, {updated_count} updated. "
-                    f"Total emails in cache: {len(existing_emails)}"
+                _log(f"[run #{run_count}] No new contacts found")
+
+            # Start CRM analysis and wait for completion (with timeout)
+            if new_contacts:
+                _log(f"[run #{run_count}] Starting CRM analysis...")
+                crm_thread = threading.Thread(
+                    target=_run_crm_analysis,
+                    args=(new_contacts,),
+                    daemon=True,
                 )
-                
-                # ============================================================
-                # Update contacts.csv with incremental contact activity
-                # ============================================================
-                if contact_activity:
-                    _log(f"Updating contacts.csv with {len(contact_activity)} contacts...")
-                    
-                    # Read existing contacts
-                    existing_contacts = {}
-                    if contacts_csv.exists():
-                        with open(contacts_csv, "r", encoding="utf-8") as f:
-                            reader = csv.DictReader(f)
-                            for row in reader:
-                                email_key = row.get("email", "").strip().lower()
-                                if email_key:
-                                    existing_contacts[email_key] = row
-                    
-                    # Update with new activity
-                    contacts_updated = 0
-                    contacts_added = 0
-                    
-                    for email_addr, activity in contact_activity.items():
-                        if email_addr in existing_contacts:
-                            # Update existing: increment frequency, update last_contact
-                            contact = existing_contacts[email_addr]
-                            old_freq = int(contact.get("frequency", 0) or 0)
-                            contact["frequency"] = str(old_freq + activity["count"])
-                            contact["last_contact"] = activity["last_contact"]
-                            # Update name only if it was empty
-                            if not contact.get("name") and activity["name"]:
-                                contact["name"] = activity["name"]
-                            contacts_updated += 1
-                        else:
-                            # Add new contact with basic fields
-                            existing_contacts[email_addr] = {
-                                "email": email_addr,
-                                "name": activity["name"],
-                                "frequency": str(activity["count"]),
-                                "last_contact": activity["last_contact"],
-                                "type": "",
-                                "company": "",
-                                "relationship": "",
-                                "priority": "",
-                                "deal": "",
-                                "next_contact_date": "",
-                                "tags": "",
-                                "notes": "",
-                            }
-                            contacts_added += 1
-                    
-                    # Write back to contacts.csv
-                    fieldnames = [
-                        "email", "name", "frequency", "last_contact",
-                        "type", "company", "relationship", "priority",
-                        "deal", "next_contact_date", "tags", "notes"
-                    ]
-                    
-                    clean_contacts = []
-                    for contact_dict in existing_contacts.values():
-                        clean_row = {field: contact_dict.get(field, "") for field in fieldnames}
-                        clean_contacts.append(clean_row)
-                    
-                    with open(contacts_csv, "w", newline="", encoding="utf-8") as f:
-                        writer = csv.DictWriter(f, fieldnames=fieldnames)
-                        writer.writeheader()
-                        writer.writerows(clean_contacts)
-                    
+                crm_thread.start()
+
+                # Wait for CRM analysis to complete (max 120 seconds)
+                crm_thread.join(timeout=120)
+
+                if crm_thread.is_alive():
                     _log(
-                        f"[run #{run_count}] Contacts: {contacts_added} new, {contacts_updated} updated. "
-                        f"Total contacts in cache: {len(existing_contacts)}"
+                        f"[run #{run_count}] CRM analysis still running (timeout reached)"
                     )
-                
+                else:
+                    _log(f"[run #{run_count}] CRM analysis completed")
+
         except Exception as exc:
             _log(f"[run #{run_count}] ERROR: {exc}")
 

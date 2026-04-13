@@ -245,7 +245,7 @@ def _format_emails_for_llm(
 
     Args:
         emails: List of email dicts
-        rules: Dict with keys: category_rules, sender_importance, user_overrides
+        rules: Dict with keys: sender_importance, user_overrides
         now: Optional anchor time (UTC); defaults to now
 
     Returns:
@@ -269,10 +269,6 @@ def _format_emails_for_llm(
         lines.append("")
 
     lines.append("\n=== ANALYSIS RULES ===\n")
-
-    lines.append("Category Rules:")
-    lines.append(rules.get("category_rules", "(No rules defined yet)"))
-    lines.append("")
 
     lines.append("Sender Importance:")
     lines.append(rules.get("sender_importance", "(No sender priorities defined yet)"))
@@ -753,29 +749,28 @@ def main() -> int:
     # ========================================================================
     _log("Loading analysis rules from memory...")
 
-    category_rules_raw = memory.read_memory("category-rules")
-    category_rules = (
-        category_rules_raw.split("\n\n", 1)[1]
-        if "\n\n" in category_rules_raw
-        else "(No rules defined yet)"
-    )
-
     sender_importance_raw = memory.read_memory("sender-importance")
-    sender_importance = (
-        sender_importance_raw.split("\n\n", 1)[1]
-        if "\n\n" in sender_importance_raw
-        else "(No sender priorities defined yet)"
-    )
+    if "not found" in sender_importance_raw.lower():
+        sender_importance = ""
+    else:
+        # Extract content after the header
+        sender_importance = (
+            sender_importance_raw.split("\n\n", 1)[1]
+            if "\n\n" in sender_importance_raw
+            else sender_importance_raw
+        )
 
     user_overrides_raw = memory.read_memory("user-urgency-overrides")
-    user_overrides = (
-        user_overrides_raw.split("\n\n", 1)[1]
-        if "\n\n" in user_overrides_raw
-        else "(No custom overrides defined yet)"
-    )
+    if "not found" in user_overrides_raw.lower():
+        user_overrides = ""
+    else:
+        user_overrides = (
+            user_overrides_raw.split("\n\n", 1)[1]
+            if "\n\n" in user_overrides_raw
+            else user_overrides_raw
+        )
 
     rules = {
-        "category_rules": category_rules,
         "sender_importance": sender_importance,
         "user_overrides": user_overrides,
     }
