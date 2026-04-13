@@ -182,7 +182,7 @@ client@partner.com: Project Manager
 write_memory("contact:lisa@notion.so", "Enterprise sales at Notion. Deal: $15/user, 50 seats min. Contract sent Nov 20, no response yet.")
 ```
 
----
+### Keys Written by CRM Agents
 
 ## Writing Style Guide
 
@@ -297,6 +297,7 @@ Book it?
 3. read_memory("crm:needs_reply")
    → 3 emails waiting >5 days
 ```
+Here's what needs attention:
 
 **Propose:**
 ```
