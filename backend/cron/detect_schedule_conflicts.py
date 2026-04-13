@@ -877,8 +877,8 @@ def main() -> int:
         ts_line = next(
             (
                 line.strip()
-                for l in content_lines
-                if l.strip() and not l.startswith("Memory:")
+                for line in content_lines
+                if line.strip() and not line.startswith("Memory:")
             ),
             None,
         )
