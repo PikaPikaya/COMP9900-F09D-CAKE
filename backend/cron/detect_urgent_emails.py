@@ -2,9 +2,9 @@
 Urgent Email Detection Script
 
 Purpose:
-- Read emails from data/emails.csv
+- Fetch emails directly from Gmail API (since last check)
 - Detect urgent emails using LLM (batch processing)
-- Store results in memory.md using 7 standard keys
+- Store results in memory.md using standard keys
 - Send Telegram notifications for new urgent emails
 - Prevent duplicate notifications
 
@@ -18,7 +18,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import csv
 import os
 import re
 import sys
@@ -176,62 +175,137 @@ def _filter_emails_for_urgency(
     return kept, stats
 
 
-def _read_emails_csv(csv_path: Path, after_timestamp: datetime) -> list[dict]:
-    """Read emails from CSV, filter by timestamp.
+def _fetch_emails_from_gmail(
+    after_timestamp: datetime, max_results: int = 500
+) -> list[dict]:
+    """Fetch emails directly from Gmail API after given timestamp.
 
     Args:
-        csv_path: Path to emails.csv
-        after_timestamp: Only return emails after this timestamp
+        after_timestamp: Only fetch emails after this time
+        max_results: Maximum number of emails to fetch
 
     Returns:
         List of email dicts with keys: id, thread_id, from_email, to_email,
         subject, date, snippet, parsed_date
     """
-    if not csv_path.exists():
-        _log(f"ERROR: emails.csv not found at {csv_path}")
+    from connectonion import Gmail
+
+    gmail = Gmail()
+    service = gmail._get_service()
+
+    # Build query - Gmail uses YYYY/MM/DD format
+    after_date = after_timestamp.strftime("%Y/%m/%d")
+    query = f"after:{after_date}"
+
+    # Fetch message IDs with pagination
+    messages = []
+    page_token = None
+    while len(messages) < max_results:
+        results = (
+            service.users()
+            .messages()
+            .list(
+                userId="me",
+                q=query,
+                maxResults=min(100, max_results - len(messages)),
+                pageToken=page_token,
+            )
+            .execute()
+        )
+
+        batch = results.get("messages", [])
+        if not batch:
+            break
+        messages.extend(batch)
+        page_token = results.get("nextPageToken")
+        if not page_token:
+            break
+
+    if not messages:
         return []
 
+    # Fetch metadata for each message
     emails = []
-    with open(csv_path, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            parsed_date = _parse_email_date(row.get("date", ""))
-
-            # Skip if can't parse date or too old
-            if parsed_date is None:
-                continue
-            if parsed_date <= after_timestamp:
-                continue
-
-            emails.append(
-                {
-                    "id": row.get("id", ""),
-                    "thread_id": row.get("thread_id", ""),
-                    "from_email": row.get("from_email", ""),
-                    "to_email": row.get("to_email", ""),
-                    "subject": row.get("subject", ""),
-                    "date": row.get("date", ""),
-                    "snippet": row.get("snippet", ""),
-                    "parsed_date": parsed_date,
-                }
+    for msg in messages:
+        try:
+            message = (
+                service.users()
+                .messages()
+                .get(
+                    userId="me",
+                    id=msg["id"],
+                    format="metadata",
+                    metadataHeaders=["From", "To", "Subject", "Date"],
+                )
+                .execute()
             )
+
+            headers = {
+                h["name"]: h["value"]
+                for h in message.get("payload", {}).get("headers", [])
+            }
+            parsed_date = _parse_email_date(headers.get("Date", ""))
+
+            # Only include emails actually after the timestamp
+            if parsed_date and parsed_date > after_timestamp:
+                emails.append(
+                    {
+                        "id": msg["id"],
+                        "thread_id": message.get("threadId", ""),
+                        "from_email": headers.get("From", ""),
+                        "to_email": headers.get("To", ""),
+                        "subject": headers.get("Subject", ""),
+                        "date": headers.get("Date", ""),
+                        "snippet": message.get("snippet", ""),
+                        "parsed_date": parsed_date,
+                    }
+                )
+        except Exception as exc:
+            _log(f"WARNING: Failed to fetch message {msg['id']}: {exc}")
+            continue
 
     # Sort by date ascending (oldest first)
     emails.sort(key=lambda e: e["parsed_date"])
     return emails
 
 
-def _format_emails_for_llm(emails: list[dict], rules: dict) -> str:
+def _utc_now_line(now: Optional[datetime] = None) -> str:
+    """Single-line UTC timestamp for LLM relative-date math (e.g. 'this Friday')."""
+    t = datetime.now(timezone.utc) if now is None else now
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    else:
+        t = t.astimezone(timezone.utc)
+    weekday = t.strftime("%A")
+    h12 = t.hour % 12 or 12
+    am_pm = "AM" if t.hour < 12 else "PM"
+    return f"{t.strftime('%Y-%m-%d')} {weekday} {h12}:{t.minute:02d} {am_pm} UTC"
+
+
+def _format_emails_for_llm(
+    emails: list[dict], rules: dict, now: Optional[datetime] = None
+) -> str:
     """Format emails and rules for LLM input.
+
+    The first block is always === CURRENT TIME === (UTC) so the model can compute
+    days until "this Friday", "tomorrow", etc. ConnectOnion does not substitute
+    {{CURRENT_TIME}} in the system prompt file; time must live in this user message.
 
     Args:
         emails: List of email dicts
-        rules: Dict with keys: category_rules, sender_importance, user_overrides
+        rules: Dict with keys: sender_importance, user_overrides
+        now: Optional anchor time (UTC); defaults to now
 
     Returns:
         Formatted string for LLM
     """
-    lines = ["=== EMAILS TO ANALYZE ===\n"]
+    lines = [
+        "=== CURRENT TIME ===",
+        _utc_now_line(now),
+        "",
+        "=== EMAILS TO ANALYZE ===",
+        "",
+    ]
 
     for i, email in enumerate(emails, 1):
         lines.append(f"Email #{i}:")
@@ -244,10 +318,6 @@ def _format_emails_for_llm(emails: list[dict], rules: dict) -> str:
 
     lines.append("\n=== ANALYSIS RULES ===\n")
 
-    lines.append("Category Rules:")
-    lines.append(rules.get("category_rules", "(No rules defined yet)"))
-    lines.append("")
-
     lines.append("Sender Importance:")
     lines.append(rules.get("sender_importance", "(No sender priorities defined yet)"))
     lines.append("")
@@ -259,61 +329,103 @@ def _format_emails_for_llm(emails: list[dict], rules: dict) -> str:
     return "\n".join(lines)
 
 
+import html
+
+
+def _escape_telegram_html(text: str) -> str:
+    """Escape user-controlled text for Telegram HTML parse_mode.
+
+    Handles double-escaping: first decodes HTML entities (e.g., &#39; → '),
+    then escapes Telegram special characters.
+    """
+    if not text:
+        return ""
+    # Step 1: Decode HTML entities (Gmail API returns HTML-encoded text)
+    text = html.unescape(str(text))
+    # Step 2: Escape Telegram special characters
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _format_telegram_alert(email: dict, urgency_item: UrgentEmailItem) -> str:
-    """Format urgent email alert for Telegram.
+    """Format urgent email alert for Telegram (HTML, use with parse_mode=HTML).
 
     Args:
         email: Email dict
         urgency_item: Urgency detection result
 
     Returns:
-        Formatted Telegram message
+        HTML string for Telegram sendMessage
     """
-    lines = [
-        "🚨 URGENT EMAIL DETECTED",
+    esc = _escape_telegram_html
+    snippet = email.get("snippet") or ""
+    preview = snippet[:200] + ("..." if len(snippet) > 200 else "")
+    reasons_block = "\n".join(f"• {esc(r)}" for r in urgency_item.reasons) or "• (none)"
+
+    parts = [
+        "<b>🚨 URGENT EMAIL DETECTED</b>",
         "",
-        f"**From:** {email['from_email']}",
-        f"**Subject:** {email['subject']}",
-        f"**Date:** {email['date']}",
+        f"<b>From:</b> {esc(email.get('from_email', ''))}",
+        f"<b>Subject:</b> {esc(email.get('subject', ''))}",
+        f"<b>Date:</b> {esc(email.get('date', ''))}",
         "",
-        f"**Urgency Score:** {urgency_item.urgency_score}/10",
-        f"**Category:** {urgency_item.category.upper()}",
+        f"<b>Urgency Score:</b> {urgency_item.urgency_score}/10",
+        f"<b>Category:</b> {esc(urgency_item.category.upper())}",
         "",
-        "**Reasons:**",
+        "<b>Reasons:</b>",
+        reasons_block,
+        "",
+        "<b>Preview:</b>",
+        esc(preview),
+        "",
+        f"<b>Email ID:</b> <code>{esc(email.get('id', ''))}</code>",
     ]
+    return "\n".join(parts)
 
-    for reason in urgency_item.reasons:
-        lines.append(f"  • {reason}")
 
-    lines.append("")
-    lines.append(f"**Preview:** {email['snippet'][:200]}...")
-    lines.append("")
-    lines.append(f"**Email ID:** {email['id']}")
+def _format_weekly_summary_telegram(key: str, summary_md: str) -> str:
+    """Format weekly summary notification for Telegram (HTML)."""
+    esc = _escape_telegram_html
+    # Keep message under Telegram limits and readable.
+    preview = (summary_md or "").strip()
+    if len(preview) > 2800:
+        preview = preview[:2800] + "\n...(truncated)"
 
-    return "\n".join(lines)
+    return "\n".join(
+        [
+            "<b>📊 WEEKLY URGENT EMAIL SUMMARY</b>",
+            "",
+            f"<b>Memory Key:</b> <code>{esc(key)}</code>",
+            "",
+            "<b>Summary Preview:</b>",
+            f"<pre>{esc(preview)}</pre>",
+        ]
+    )
 
 
 def _extract_sender_email(from_email: str) -> str:
     """Extract email address from 'Name <email>' format."""
     import re
-    matches = re.findall(r'[\w.+-]+@[\w.-]+\.\w+', from_email)
+
+    matches = re.findall(r"[\w.+-]+@[\w.-]+\.\w+", from_email)
     return matches[0].lower() if matches else from_email.lower()
 
 
 def _get_sender_role(sender_email: str, contact_roles: dict) -> str:
     """Get sender role from contact-roles mapping.
-    
+
     Args:
         sender_email: Email address
         contact_roles: Dict mapping email -> role string
-    
+
     Returns:
         Role string or empty if not found
     """
     return contact_roles.get(sender_email.lower(), "")
 
 
-def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Memory) -> str:
+def _generate_weekly_summary(
+    log_content: str, year: int, week: int, memory: Memory
+) -> str:
     """Generate weekly summary from urgent log with enhanced statistics.
 
     Args:
@@ -339,7 +451,11 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
         # Parse format: email: Role | Title
         for line in contact_roles_raw.split("\n"):
             line = line.strip()
-            if ":" in line and not line.startswith("Memory:") and not line.startswith("##"):
+            if (
+                ":" in line
+                and not line.startswith("Memory:")
+                and not line.startswith("##")
+            ):
                 parts = line.split(":", 1)
                 if len(parts) == 2:
                     email = parts[0].strip().lower()
@@ -350,7 +466,7 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
     entries = []
     reason_stats = {}
     sender_stats = {}
-    
+
     for line in log_content.split("\n"):
         line = line.strip()
         if not line or "|" not in line:
@@ -367,31 +483,45 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
             if entry_year == year and entry_week == week:
                 reason = parts[1].strip()
                 snippet = parts[2].strip()
-                
-                entries.append({
-                    "timestamp": entry_dt,
-                    "reason": reason,
-                    "snippet": snippet,
-                })
-                
+
+                entries.append(
+                    {
+                        "timestamp": entry_dt,
+                        "reason": reason,
+                        "snippet": snippet,
+                    }
+                )
+
                 # Count reason types
                 reason_lower = reason.lower()
                 if "deadline" in reason_lower or "due" in reason_lower:
-                    reason_stats["Deadline / Due Date"] = reason_stats.get("Deadline / Due Date", 0) + 1
+                    reason_stats["Deadline / Due Date"] = (
+                        reason_stats.get("Deadline / Due Date", 0) + 1
+                    )
                 elif "asap" in reason_lower or "urgent" in reason_lower:
-                    reason_stats["ASAP / Urgent"] = reason_stats.get("ASAP / Urgent", 0) + 1
-                elif "payment" in reason_lower or "finance" in reason_lower or "invoice" in reason_lower:
-                    reason_stats["Payment / Finance"] = reason_stats.get("Payment / Finance", 0) + 1
+                    reason_stats["ASAP / Urgent"] = (
+                        reason_stats.get("ASAP / Urgent", 0) + 1
+                    )
+                elif (
+                    "payment" in reason_lower
+                    or "finance" in reason_lower
+                    or "invoice" in reason_lower
+                ):
+                    reason_stats["Payment / Finance"] = (
+                        reason_stats.get("Payment / Finance", 0) + 1
+                    )
                 elif "meeting" in reason_lower:
-                    reason_stats["Meeting Request"] = reason_stats.get("Meeting Request", 0) + 1
+                    reason_stats["Meeting Request"] = (
+                        reason_stats.get("Meeting Request", 0) + 1
+                    )
                 else:
                     reason_stats["Other"] = reason_stats.get("Other", 0) + 1
-                
+
                 # Count sender roles (extract from reason if contains parentheses)
                 if "(" in reason and ")" in reason:
-                    role_match = reason[reason.find("(")+1:reason.find(")")]
+                    role_match = reason[reason.find("(") + 1 : reason.find(")")]
                     sender_stats[role_match] = sender_stats.get(role_match, 0) + 1
-                    
+
         except (ValueError, IndexError):
             continue
 
@@ -405,22 +535,23 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
     if last_week < 1:
         last_week = 52
         last_year = year - 1
-    
+
     last_week_key = f"weekly-stats-{last_year}-w{last_week:02d}"
     last_week_raw = memory.read_memory(last_week_key)
     last_week_count = 0
-    
+
     if "not found" not in last_week_raw.lower():
         # Try to extract count from "Total Urgent Emails: X"
         import re
-        match = re.search(r'Total Urgent Emails:\*\*\s*(\d+)', last_week_raw)
+
+        match = re.search(r"Total Urgent Emails:\*\*\s*(\d+)", last_week_raw)
         if match:
             last_week_count = int(match.group(1))
-    
+
     # Summary section with comparison
     lines.append("## Summary")
     lines.append(f"- **Total Urgent Emails:** {len(entries)}")
-    
+
     if last_week_count > 0:
         diff = len(entries) - last_week_count
         if diff > 0:
@@ -430,8 +561,8 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
             percent = (abs(diff) / last_week_count) * 100
             lines.append(f"- **This Week vs Last Week:** {diff} (↓{percent:.1f}%)")
         else:
-            lines.append(f"- **This Week vs Last Week:** No change")
-    
+            lines.append("- **This Week vs Last Week:** No change")
+
     lines.append("")
 
     # Group by day
@@ -450,7 +581,7 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
         day_data = by_day[day]
         day_entries = day_data["entries"]
         day_name = day_data["name"]
-        
+
         lines.append(f"### {day} {day_name} ({len(day_entries)} urgent)")
         lines.append("")
 
@@ -463,7 +594,9 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
     # Top Urgent Reasons section
     if reason_stats:
         lines.append("## Top Urgent Reasons")
-        for reason_type in sorted(reason_stats.keys(), key=lambda k: reason_stats[k], reverse=True):
+        for reason_type in sorted(
+            reason_stats.keys(), key=lambda k: reason_stats[k], reverse=True
+        ):
             count = reason_stats[reason_type]
             lines.append(f"- {reason_type}: {count}")
         lines.append("")
@@ -471,15 +604,17 @@ def _generate_weekly_summary(log_content: str, year: int, week: int, memory: Mem
     return "\n".join(lines)
 
 
-def _generate_action_items_with_llm(log_content: str, year: int, week: int, memory: Memory) -> str:
+def _generate_action_items_with_llm(
+    log_content: str, year: int, week: int, memory: Memory
+) -> str:
     """Generate Action Items section using LLM analysis.
-    
+
     Args:
         log_content: Content of urgent-log-recent for this week
         year: Year number
         week: Week number
         memory: Memory instance
-    
+
     Returns:
         Markdown formatted Action Items section
     """
@@ -489,11 +624,11 @@ def _generate_action_items_with_llm(log_content: str, year: int, week: int, memo
         line = line.strip()
         if not line or "|" not in line:
             continue
-        
+
         parts = line.split("|")
         if len(parts) < 3:
             continue
-        
+
         try:
             entry_dt = datetime.fromisoformat(parts[0].strip())
             entry_year, entry_week, _ = entry_dt.isocalendar()
@@ -501,10 +636,10 @@ def _generate_action_items_with_llm(log_content: str, year: int, week: int, memo
                 week_entries.append(line)
         except (ValueError, IndexError):
             continue
-    
+
     if not week_entries:
         return "## Action Items\n\nNo urgent emails this week.\n"
-    
+
     # Prepare LLM input
     llm_input = f"""Weekly urgent emails log (Week {week} of {year}):
 
@@ -519,30 +654,32 @@ Keep it concise (3-5 bullet points)."""
 
     try:
         from connectonion.llm_do import llm_do
-        
+
         action_items = llm_do(
             input=llm_input,
             system_prompt="You are a helpful email assistant. Analyze urgent email logs and suggest concrete action items in markdown bullet format.",
             model="co/gemini-2.5-flash",
         )
-        
+
         return f"## Action Items\n\n{action_items}\n"
     except Exception as exc:
         _log(f"WARNING: Failed to generate action items with LLM: {exc}")
         return "## Action Items\n\n(LLM generation failed - check logs)\n"
 
 
-def _generate_weekly_summary_with_actions(log_content: str, year: int, week: int, memory: Memory) -> str:
+def _generate_weekly_summary_with_actions(
+    log_content: str, year: int, week: int, memory: Memory
+) -> str:
     """Generate complete weekly summary including LLM-generated action items.
-    
+
     This combines the base weekly summary with intelligent action items.
     """
     # Generate base summary
     base_summary = _generate_weekly_summary(log_content, year, week, memory)
-    
+
     # Generate action items with LLM
     action_items = _generate_action_items_with_llm(log_content, year, week, memory)
-    
+
     # Combine
     return base_summary + "\n" + action_items
 
@@ -588,7 +725,6 @@ def main() -> int:
     data_dir = PROJECT_ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    emails_csv = data_dir / "emails.csv"
     memory_file = data_dir / "memory.md"
 
     # Initialize tools
@@ -628,10 +764,10 @@ def main() -> int:
             last_check = datetime.now(timezone.utc) - timedelta(days=args.days_back)
 
     # ========================================================================
-    # Step 2: Read new emails from CSV
+    # Step 2: Fetch new emails from Gmail API
     # ========================================================================
-    _log(f"Reading emails from {emails_csv}...")
-    new_emails = _read_emails_csv(emails_csv, last_check)
+    _log(f"Fetching emails from Gmail API (after {last_check.isoformat()})...")
+    new_emails = _fetch_emails_from_gmail(last_check, max_results=500)
 
     if not new_emails:
         _log("No new emails to process.")
@@ -670,29 +806,28 @@ def main() -> int:
     # ========================================================================
     _log("Loading analysis rules from memory...")
 
-    category_rules_raw = memory.read_memory("category-rules")
-    category_rules = (
-        category_rules_raw.split("\n\n", 1)[1]
-        if "\n\n" in category_rules_raw
-        else "(No rules defined yet)"
-    )
-
     sender_importance_raw = memory.read_memory("sender-importance")
-    sender_importance = (
-        sender_importance_raw.split("\n\n", 1)[1]
-        if "\n\n" in sender_importance_raw
-        else "(No sender priorities defined yet)"
-    )
+    if "not found" in sender_importance_raw.lower():
+        sender_importance = ""
+    else:
+        # Extract content after the header
+        sender_importance = (
+            sender_importance_raw.split("\n\n", 1)[1]
+            if "\n\n" in sender_importance_raw
+            else sender_importance_raw
+        )
 
     user_overrides_raw = memory.read_memory("user-urgency-overrides")
-    user_overrides = (
-        user_overrides_raw.split("\n\n", 1)[1]
-        if "\n\n" in user_overrides_raw
-        else "(No custom overrides defined yet)"
-    )
+    if "not found" in user_overrides_raw.lower():
+        user_overrides = ""
+    else:
+        user_overrides = (
+            user_overrides_raw.split("\n\n", 1)[1]
+            if "\n\n" in user_overrides_raw
+            else user_overrides_raw
+        )
 
     rules = {
-        "category_rules": category_rules,
         "sender_importance": sender_importance,
         "user_overrides": user_overrides,
     }
@@ -746,12 +881,12 @@ def main() -> int:
             email = next((e for e in filtered_emails if e["id"] == item.email_id), None)
             if not email:
                 continue
-            
+
             # Create composite key: id|date
             notified_key = f"{item.email_id}|{email['date']}"
             if notified_key not in notified_keys:
                 new_urgent_items.append(item)
-        
+
         _log(f"New urgent emails to notify: {len(new_urgent_items)}")
 
         # ====================================================================
@@ -768,11 +903,13 @@ def main() -> int:
                     continue
 
                 message = _format_telegram_alert(email, item)
-                result_msg = telegram.telegram_send_text_message(message)
+                result_msg = telegram.telegram_send_text_message(
+                    message, parse_mode="HTML"
+                )
 
                 if "successfully" in result_msg.lower():
                     _log(f"✓ Notified: {item.email_id}")
-                    notified_ids.add(item.email_id)
+                    notified_keys.add(f"{item.email_id}|{email['date']}")
                 else:
                     _log(f"✗ Notification failed for {item.email_id}: {result_msg}")
 
@@ -839,6 +976,17 @@ def main() -> int:
         summary = _generate_weekly_summary_with_actions(log_content, year, week, memory)
         memory.write_memory(key, summary)
         _log(f"Weekly summary saved to memory key: {key}")
+        if args.dry_run:
+            _log("DRY RUN - skipping weekly summary Telegram push")
+        else:
+            weekly_message = _format_weekly_summary_telegram(key, summary)
+            push_result = telegram.telegram_send_text_message(
+                weekly_message, parse_mode="HTML"
+            )
+            if "successfully" in push_result.lower():
+                _log("Weekly summary pushed to Telegram")
+            else:
+                _log(f"WARNING: Weekly summary Telegram push failed: {push_result}")
 
     _log("Detection complete.")
     return 0
