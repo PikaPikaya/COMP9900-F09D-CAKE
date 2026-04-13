@@ -198,7 +198,6 @@ def _detect_spam_newsletters(emails_csv: Path, project_root: Path) -> None:
         # ------------------------------------------------------------------ #
         # Format batch prompt                                                  #
         # ------------------------------------------------------------------ #
-        now_utc = datetime.now(timezone.utc)
         prompt_lines = [
             "=== CURRENT TIME ===",
             now_utc.strftime("%Y-%m-%d %H:%M:%S UTC (%A)"),
