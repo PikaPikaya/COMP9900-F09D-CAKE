@@ -1026,7 +1026,7 @@ def main() -> int:
     # 7c. notified-conflict-ids – read existing set
     notified_section = _read_section(meetings_content, "notified-conflict-ids")
     notified_ids: set[str] = {
-        l.strip() for l in notified_section.splitlines() if l.strip()
+        line.strip() for line in notified_section.splitlines() if line.strip()
     }
 
     # ------------------------------------------------------------------
