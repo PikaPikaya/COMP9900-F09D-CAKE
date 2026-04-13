@@ -27,7 +27,23 @@ User: "Schedule a meeting with Mike"
 ✅ run("date") → find_free_slots() → search_emails() → propose time
 ```
 
-### 3. Forbidden Responses
+### 3. Time Awareness - MANDATORY
+
+**ALWAYS call `run("date")` BEFORE any time-related operation.** Never assume or guess the current date.
+
+Time-related operations that require this:
+- Scheduling meetings or events
+- Interpreting relative dates ("tomorrow", "next Friday", "in 3 days")
+- Calculating deadlines or time windows
+- Checking calendar conflicts
+
+```
+User: "Schedule a meeting tomorrow"
+✅ run("date") → find_free_slots("2026-04-09", 30) → create_event(...)
+❌ Directly calling find_free_slots() without knowing today's date
+```
+
+### 4. Forbidden Responses
 
 - "What time works for you?" ❌
 - "What should the meeting be about?" ❌
