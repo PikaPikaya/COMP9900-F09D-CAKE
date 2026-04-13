@@ -654,7 +654,7 @@ def main() -> int:
         ]
 
         # Add existing profiles that weren't re-analyzed
-        existing_recipients = set(existing_styles.get("profiles", {}).keys())
+        set(existing_styles.get("profiles", {}).keys())
         new_recipients = {p["recipient"] for p in new_profiles}
 
         # Keep existing profiles not in new analysis
