@@ -152,6 +152,24 @@ has:attachment             # Has files
 
 **Note:** Detection runs automatically during `sync_gmail_inbox.py`. Agent reads from `data/spam_newsletters.md` only — never writes directly.
 
+### Contact Management
+
+| Tool | Description |
+|------|-------------|
+| `get_cached_contacts()` | Show all contacts sorted by communication frequency (most frequent first) |
+
+**When to use:**
+- User asks "who do I email most?" or "show my frequent contacts"
+- User wants to review contact patterns or communication relationships
+- User runs `/contacts` skill
+
+**Output includes:**
+- Contacts ranked by `frequency` (email thread count)
+- Contact type: PERSON, SERVICE, NOTIFICATION
+- Priority, tags, and last contact date
+
+**Note:** Agent reads from `data/contacts.csv` only — never writes directly. Data is updated automatically by `cron/sync_gmail_inbox.py`.
+
 ### Background Scripts
 
 Run only when user explicitly requests:
