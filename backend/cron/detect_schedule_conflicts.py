@@ -1049,8 +1049,8 @@ def main() -> int:
 
             # Rebuild the block in conflicts_section with updated notified fields
             conflicts_section = conflicts_section.replace(
-                f"notified_telegram: false",
-                f"notified_telegram: true",
+                "notified_telegram: false",
+                "notified_telegram: true",
                 1,
             )
         else:
