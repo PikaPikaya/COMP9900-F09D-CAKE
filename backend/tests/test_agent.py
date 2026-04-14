@@ -59,11 +59,14 @@ def test_agent_creation():
 
 def test_agent_has_email_tools_when_gmail_linked():
     """Test that agent has access to email tools when Gmail is linked."""
-    os.environ['LINKED_GMAIL'] = 'true'
+    os.environ["LINKED_GMAIL"] = "true"
+    os.environ["OPENONION_API_KEY"] = "test-key"
 
-    import importlib
-    import agent as agent_module
-    importlib.reload(agent_module)
+    with (
+        patch("connectonion.Gmail", FakeGmail),
+        patch("connectonion.GoogleCalendar", FakeGoogleCalendar),
+    ):
+        agent_module = _import_agent_module()
 
     tool_names = [tool.name for tool in agent_module.agent.tools]
 
