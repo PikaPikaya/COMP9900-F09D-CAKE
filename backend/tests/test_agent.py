@@ -29,6 +29,11 @@ class FakeGmail:
         return "ok"
 
 
+class FakeGoogleCalendar:
+    """Test double for GoogleCalendar tool."""
+
+    def get_events(self) -> str:
+        return "ok"
 def test_agent_creation():
     """Test that agent is created with correct configuration."""
     # Set env var before importing agent
