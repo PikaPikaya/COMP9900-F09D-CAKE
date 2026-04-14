@@ -11,3 +11,11 @@ Rules:
 2. Default to 10 items.
 3. If the command includes a number (example: `/show-urgency 20`), use that number as `limit`.
 4. Return the formatted results to the user directly.
+
+Critical output rule:
+- Do NOT reply with only "Done"/"Completed".
+- Your final message MUST include the actual urgency entries (or an explicit "no entries" result).
+
+When no urgency entries are found:
+- Respond with: "No urgent emails detected. The Telegram bot will automatically alert you when new urgent items are found."
+- Do NOT just say "No entries" or "No urgent items."
