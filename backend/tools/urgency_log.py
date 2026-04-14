@@ -77,4 +77,3 @@ def show_urgency_log(limit: int = 10) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip()
-
