@@ -78,15 +78,14 @@ def test_agent_has_email_tools_when_gmail_linked():
 
 def test_agent_no_email_tools_when_not_linked():
     """Test that agent has no email tools when nothing is linked."""
-    os.environ.pop('LINKED_GMAIL', None)
-    os.environ.pop('LINKED_OUTLOOK', None)
+    os.environ.pop("LINKED_GMAIL", None)
+    os.environ.pop("LINKED_OUTLOOK", None)
+    os.environ["OPENONION_API_KEY"] = "test-key"
 
-    import importlib
-    import agent as agent_module
-    importlib.reload(agent_module)
+    agent_module = _import_agent_module()
 
-    assert not hasattr(agent_module.agent.tools, 'gmail')
-    assert not hasattr(agent_module.agent.tools, 'outlook')
+    assert not hasattr(agent_module.agent.tools, "gmail")
+    assert not hasattr(agent_module.agent.tools, "outlook")
 
 
 def test_agent_has_memory_tools():
