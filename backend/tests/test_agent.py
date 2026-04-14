@@ -2,13 +2,31 @@
 
 import os
 import shutil
-import pytest
+import sys
+import importlib
+from unittest.mock import patch
+from connectonion import Memory
 from dotenv import load_dotenv
+import pytest
 
 # Load .env for tests
 load_dotenv()
 
-from connectonion import Memory
+
+class FakeGmail:
+    """Test double for Gmail tool that avoids OAuth initialization."""
+
+    def read_inbox(self) -> str:
+        return "ok"
+
+    def search_emails(self) -> str:
+        return "ok"
+
+    def send(self) -> str:
+        return "ok"
+
+    def mark_read(self) -> str:
+        return "ok"
 
 
 def test_agent_creation():
