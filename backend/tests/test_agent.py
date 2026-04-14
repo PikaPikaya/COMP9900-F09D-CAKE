@@ -90,11 +90,14 @@ def test_agent_no_email_tools_when_not_linked():
 
 def test_agent_has_memory_tools():
     """Test that agent has access to memory tools."""
-    os.environ['LINKED_GMAIL'] = 'true'
+    os.environ["LINKED_GMAIL"] = "true"
+    os.environ["OPENONION_API_KEY"] = "test-key"
 
-    import importlib
-    import agent as agent_module
-    importlib.reload(agent_module)
+    with (
+        patch("connectonion.Gmail", FakeGmail),
+        patch("connectonion.GoogleCalendar", FakeGoogleCalendar),
+    ):
+        agent_module = _import_agent_module()
 
     tool_names = [tool.name for tool in agent_module.agent.tools]
 
