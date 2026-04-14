@@ -44,13 +44,14 @@ def _import_agent_module():
 
 def test_agent_creation():
     """Test that agent is created with correct configuration."""
-    # Set env var before importing agent
-    os.environ['LINKED_GMAIL'] = 'true'
+    os.environ["LINKED_GMAIL"] = "true"
+    os.environ["OPENONION_API_KEY"] = "test-key"
 
-    # Force reimport
-    import importlib
-    import agent as agent_module
-    importlib.reload(agent_module)
+    with (
+        patch("connectonion.Gmail", FakeGmail),
+        patch("connectonion.GoogleCalendar", FakeGoogleCalendar),
+    ):
+        agent_module = _import_agent_module()
 
     assert agent_module.agent.name == "email-agent"
     assert agent_module.agent.max_iterations == 15
