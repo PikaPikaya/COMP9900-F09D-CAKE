@@ -123,11 +123,19 @@ def test_agent_basic_query():
 
     Run with: pytest tests/ -m real_api
     """
-    os.environ['LINKED_GMAIL'] = 'true'
+    if os.getenv("RUN_REAL_API_TESTS", "").lower() != "true":
+        pytest.skip("Set RUN_REAL_API_TESTS=true to run real_api tests")
 
-    import importlib
-    import agent as agent_module
-    importlib.reload(agent_module)
+    if not os.getenv("OPENONION_API_KEY"):
+        pytest.skip("OPENONION_API_KEY not set for real_api test")
+
+    os.environ["LINKED_GMAIL"] = "true"
+
+    with (
+        patch("connectonion.Gmail", FakeGmail),
+        patch("connectonion.GoogleCalendar", FakeGoogleCalendar),
+    ):
+        agent_module = _import_agent_module()
 
     result = agent_module.agent.input("List my memories")
     assert result is not None
