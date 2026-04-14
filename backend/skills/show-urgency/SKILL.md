@@ -5,3 +5,9 @@ tools:
   - show_urgency_log
 ---
 Show recent urgency records from memory.
+
+Rules:
+1. Use `show_urgency_log(limit=...)` to fetch results.
+2. Default to 10 items.
+3. If the command includes a number (example: `/show-urgency 20`), use that number as `limit`.
+4. Return the formatted results to the user directly.
