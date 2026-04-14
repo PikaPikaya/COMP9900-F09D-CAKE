@@ -34,6 +34,14 @@ class FakeGoogleCalendar:
 
     def get_events(self) -> str:
         return "ok"
+
+
+def _import_agent_module():
+    """Import agent module from a clean module cache state."""
+    sys.modules.pop("agent", None)
+    return importlib.import_module("agent")
+
+
 def test_agent_creation():
     """Test that agent is created with correct configuration."""
     # Set env var before importing agent
