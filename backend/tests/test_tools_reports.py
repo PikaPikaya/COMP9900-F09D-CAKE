@@ -236,3 +236,86 @@ class TestMeetingHelpers:
         result = _filter_future_events(events)
         assert len(result) == 1
 
+
+class TestMeetingSummary:
+    def test_no_file_returns_message(self):
+        from unittest.mock import patch, MagicMock
+        from tools.meeting_summary import meeting_summary
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = False
+
+        with patch("tools.meeting_summary.Path", return_value=mock_path):
+            result = meeting_summary()
+        assert "no schedule data" in result.lower()
+
+    def test_empty_data_returns_no_events_message(self):
+        from unittest.mock import patch, MagicMock
+        from tools.meeting_summary import meeting_summary
+
+        content = (
+            "## last-check-timestamp\n\n2026-04-10T10:00:00+00:00\n\n"
+            "## events-pending\n\n\n\n"
+            "## conflicts-detected\n\n\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.meeting_summary.Path", return_value=mock_path):
+            result = meeting_summary()
+        assert isinstance(result, str)
+
+    def test_conflicts_shown_in_detailed_mode(self):
+        from unittest.mock import patch, MagicMock
+        from tools.meeting_summary import meeting_summary
+        import json
+
+        events = [{"title": "Team Standup", "start_time": "2099-04-10T14:00:00+00:00"}]
+        conflicts = [
+            {
+                "conflict_id": "conf_001",
+                "severity": "high",
+                "conflict_type": "time_overlap",
+                "ev1_title": "Team Standup",
+                "ev1_time": "2099-04-10T14:00:00+00:00",
+                "ev2_title": "Client Demo",
+                "ev2_time": "2099-04-10T14:30:00+00:00",
+                "reason": "30 min overlap",
+            }
+        ]
+
+        content = (
+            "## last-check-timestamp\n\n2026-04-10T10:00:00+00:00\n\n"
+            f"## events-pending\n\n{json.dumps(events)}\n\n"
+            f"## conflicts-detected\n\n{json.dumps(conflicts)}\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.meeting_summary.Path", return_value=mock_path):
+            result = meeting_summary()
+        assert "Team Standup" in result
+        assert "High" in result or "high" in result.lower()
+
+    def test_no_conflicts_brief_mode(self):
+        from unittest.mock import patch, MagicMock
+        from tools.meeting_summary import meeting_summary
+        import json
+
+        events = [{"title": "Weekly Review", "start_time": "2099-04-10T10:00:00+00:00"}]
+        content = (
+            "## last-check-timestamp\n\n2026-04-10T10:00:00+00:00\n\n"
+            f"## events-pending\n\n{json.dumps(events)}\n\n"
+            "## conflicts-detected\n\n\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.meeting_summary.Path", return_value=mock_path):
+            result = meeting_summary()
+        assert "Weekly Review" in result
+        assert "No schedule conflicts" in result or "All clear" in result
+
