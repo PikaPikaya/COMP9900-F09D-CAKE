@@ -148,3 +148,22 @@ class TestExtractWritingStyleHelpers:
         monkeypatch.setenv("GMAIL_ADDRESS", "me@example.com")
         result = _extract_self_emails()
         assert "me@example.com" in result
+
+    def test_parse_existing_styles_empty(self):
+        from cron.extract_writing_style import _parse_existing_styles
+
+        result = _parse_existing_styles("")
+        assert isinstance(result, dict)
+
+    def test_parse_existing_styles_with_content(self):
+        from cron.extract_writing_style import _parse_existing_styles
+
+        content = (
+            "## writing-style:bob@example.com\n\n"
+            "greeting: Hi Bob\nclosing: Cheers\n\n"
+            "## writing-style:alice@example.com\n\n"
+            "greeting: Dear Alice\nclosing: Best\n"
+        )
+        result = _parse_existing_styles(content)
+        assert "bob@example.com" in result["profiles"]
+        assert "alice@example.com" in result["profiles"]
