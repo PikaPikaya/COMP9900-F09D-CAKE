@@ -241,3 +241,30 @@ class TestExtractWritingStyleHelpers:
         assert "Hi {name}," in result
         assert "Best regards," in result
 
+class TestSyncGmailInboxHelpers:
+    def test_get_existing_emails_no_file(self, tmp_path):
+        from cron.sync_gmail_inbox import _get_existing_emails
+
+        result = _get_existing_emails(tmp_path / "nonexistent.csv")
+        assert isinstance(result, set)
+        assert len(result) == 0
+
+    def test_get_new_contacts_no_file(self, tmp_path):
+        from cron.sync_gmail_inbox import _get_new_contacts
+
+        existing = {"old@example.com"}
+        result = _get_new_contacts(tmp_path / "contacts.csv", existing)
+        assert result == []
+
+    def test_get_new_contacts_with_data(self, tmp_path):
+        from cron.sync_gmail_inbox import _get_new_contacts
+
+        csv_file = tmp_path / "contacts.csv"
+        csv_file.write_text(
+            "email,name\nnew@example.com,New Person\nold@example.com,Old Person\n",
+            encoding="utf-8",
+        )
+        existing = {"old@example.com"}
+        result = _get_new_contacts(csv_file, existing)
+        assert "new@example.com" in result
+        assert "old@example.com" not in result
