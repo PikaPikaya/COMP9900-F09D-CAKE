@@ -167,3 +167,77 @@ class TestExtractWritingStyleHelpers:
         result = _parse_existing_styles(content)
         assert "bob@example.com" in result["profiles"]
         assert "alice@example.com" in result["profiles"]
+
+    def test_group_by_recipient_basic(self):
+        from cron.extract_writing_style import _group_by_recipient
+
+        emails = [
+            {"to_email": "alice@example.com", "subject": "Hi", "body": "Hello"},
+            {
+                "to_email": "alice@example.com",
+                "subject": "Follow up",
+                "body": "Just checking",
+            },
+            {
+                "to_email": "bob@example.com",
+                "subject": "Meeting",
+                "body": "Can we meet?",
+            },
+        ]
+        result = _group_by_recipient(emails, self_emails=set())
+        assert "alice@example.com" in result
+        assert "bob@example.com" in result
+        assert len(result["alice@example.com"]) == 2
+
+    def test_group_by_recipient_excludes_self(self):
+        from cron.extract_writing_style import _group_by_recipient
+
+        emails = [
+            {"to_email": "alice@example.com", "subject": "Hi", "body": "Hello"},
+        ]
+        result = _group_by_recipient(emails, self_emails={"alice@example.com"})
+        assert "alice@example.com" not in result
+
+    def test_format_style_profile_markdown(self):
+        from cron.extract_writing_style import (
+            ToneAnalysis,
+            StructureAnalysis,
+            LanguageAnalysis,
+            WritingStyleProfile,
+            _format_style_profile_markdown,
+        )
+
+        profile = WritingStyleProfile(
+            tone=ToneAnalysis(
+                formality="semi-formal",
+                warmth="warm",
+                humor="none",
+                seriousness="balanced",
+            ),
+            structure=StructureAnalysis(
+                avg_length="medium",
+                avg_word_count=120,
+                typical_greeting="Hi {name},",
+                typical_closing="Best regards,",
+                signature="Thanks",
+            ),
+            language=LanguageAnalysis(
+                high_frequency_phrases=["hope this helps", "let me know"],
+                sentence_patterns=["short intro", "clear request"],
+                vocabulary_level="moderate",
+                unique_expressions=["quick sync"],
+            ),
+            example_snippets=["Hi there, quick update..."],
+            confidence="high",
+        )
+        result = _format_style_profile_markdown(
+            "alice@example.com",
+            profile,
+            email_count=5,
+            first_date="2026-04-01",
+            last_date="2026-04-10",
+        )
+        assert "alice@example.com" in result
+        assert "Hi {name}," in result
+        assert "Best regards," in result
+
