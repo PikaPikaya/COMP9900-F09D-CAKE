@@ -218,3 +218,21 @@ class TestMeetingHelpers:
         conflicts, err = _parse_conflicts_json("")
         assert conflicts == []
 
+    def test_filter_future_events_removes_past(self):
+        from tools.meeting_summary import _filter_future_events
+
+        events = [
+            {"start_time": "2000-01-01T00:00:00+00:00"},  # past
+            {"start_time": "2099-01-01T00:00:00+00:00"},  # future
+        ]
+        result = _filter_future_events(events)
+        assert len(result) == 1
+        assert "2099" in result[0]["start_time"]
+
+    def test_filter_future_unparseable_kept(self):
+        from tools.meeting_summary import _filter_future_events
+
+        events = [{"date_mentioned": "sometime"}]
+        result = _filter_future_events(events)
+        assert len(result) == 1
+
