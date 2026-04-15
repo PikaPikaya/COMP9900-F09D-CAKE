@@ -165,3 +165,94 @@ class TestFindReminder:
         assert "edit" in result
         assert "myfile.py" in result
 
+class TestInjectReminder:
+    def _make_agent(self, tool_name="run_shell", args=None, reminders=None):
+        agent = MagicMock()
+        agent.current_session = {
+            "trace": [{"type": "tool_result", "name": tool_name, "args": args or {}}],
+            "messages": [
+                {"role": "user", "content": "do something"},
+                {"role": "tool", "content": "tool output"},
+            ],
+        }
+
+        if reminders is not None:
+            agent._reminders = reminders
+        return agent
+
+    def test_injects_reminder_into_last_tool_message(self, tmp_path):
+        from plugins.system_reminder import inject_reminder
+        import plugins.system_reminder as sr
+
+        reminders = {
+            "my-reminder": {
+                "content": "INJECTED REMINDER",
+                "triggers": [{"tool": "run_shell"}],
+            }
+        }
+
+        agent = MagicMock()
+        agent.current_session = {
+            "trace": [{"type": "tool_result", "name": "run_shell", "args": {}}],
+            "messages": [
+                {"role": "user", "content": "do something"},
+                {"role": "tool", "content": "original output"},
+            ],
+        }
+
+        original_reminders = sr._REMINDERS
+        sr._REMINDERS = reminders
+        try:
+            inject_reminder(agent)
+        finally:
+            sr._REMINDERS = original_reminders
+
+        tool_msg = agent.current_session["messages"][-1]
+        assert "INJECTED REMINDER" in tool_msg["content"]
+
+    def test_no_trace_does_nothing(self):
+        from plugins.system_reminder import inject_reminder
+
+        agent = MagicMock()
+        agent.current_session = {"trace": [], "messages": []}
+        inject_reminder(agent)  # should not raise
+
+    def test_last_trace_not_tool_result_does_nothing(self):
+        from plugins.system_reminder import inject_reminder
+        import plugins.system_reminder as sr
+
+        agent = MagicMock()
+        agent.current_session = {
+            "trace": [{"type": "tool_call", "name": "run_shell", "args": {}}],
+            "messages": [{"role": "tool", "content": "output"}],
+        }
+
+        original = sr._REMINDERS
+        sr._REMINDERS = {
+            "r": {"content": "REMINDER", "triggers": [{"tool": "run_shell"}]}
+        }
+        try:
+            inject_reminder(agent)
+        finally:
+            sr._REMINDERS = original
+
+        assert "REMINDER" not in agent.current_session["messages"][-1]["content"]
+
+    def test_no_matching_reminder_leaves_message_unchanged(self):
+        from plugins.system_reminder import inject_reminder
+        import plugins.system_reminder as sr
+
+        agent = MagicMock()
+        agent.current_session = {
+            "trace": [{"type": "tool_result", "name": "unknown_tool", "args": {}}],
+            "messages": [{"role": "tool", "content": "original"}],
+        }
+
+        original = sr._REMINDERS
+        sr._REMINDERS = {}
+        try:
+            inject_reminder(agent)
+        finally:
+            sr._REMINDERS = original
+
+        assert agent.current_session["messages"][-1]["content"] == "original"
