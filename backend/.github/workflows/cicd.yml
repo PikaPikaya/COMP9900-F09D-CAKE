@@ -24,6 +24,26 @@ jobs:
           ruff check . --fix --exit-zero
           ruff format . --check
 
+  security:
+    name: Security (pip-audit + bandit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pip-audit bandit
+      - name: Scan
+        run: |
+          pip-audit -r requirements.txt
+          bandit -r agent.py tools plugins cron -ll
+
   test:
     name: Tests (non real_api)
     needs: [lint]
