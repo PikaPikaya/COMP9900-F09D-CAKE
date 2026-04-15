@@ -1,4 +1,12 @@
+"""Tests for tools/urgency_log.py, tools/weekly_summary.py,
+tools/meeting_summary.py, and tools/spam_report.py."""
+
 from __future__ import annotations
+
+
+# ===========================================================================
+# tools/urgency_log.py
+# ===========================================================================
 
 
 class TestExtractKeyBlockUrgency:
@@ -100,6 +108,11 @@ class TestShowUrgencyLog:
         assert isinstance(result, str)
 
 
+# ===========================================================================
+# tools/weekly_summary.py
+# ===========================================================================
+
+
 class TestShowWeeklySummary:
     def test_no_memory_file_returns_message(self):
         from unittest.mock import patch, MagicMock
@@ -142,6 +155,12 @@ class TestShowWeeklySummary:
             result = ws.show_weekly_summary()
         assert "42" in result
         assert key in result
+
+
+# ===========================================================================
+# tools/meeting_summary.py  – internal helpers
+# ===========================================================================
+
 
 class TestMeetingHelpers:
     def test_parse_iso_valid(self):
