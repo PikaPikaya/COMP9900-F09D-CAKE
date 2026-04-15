@@ -85,3 +85,71 @@ class TestIsDraftingEmail:
         assert is_drafting is True
         assert email is None
 
+
+class TestRemindWritingStyle:
+    def _make_agent(self, user_content: str):
+        agent = MagicMock()
+        agent.current_session = {
+            "messages": [
+                {"role": "system", "content": "You are an assistant."},
+                {"role": "user", "content": user_content},
+            ]
+        }
+        return agent
+
+    def test_injects_reminder_when_drafting(self):
+        from plugins.writing_style import remind_writing_style
+
+        agent = self._make_agent("send email to alice@example.com with project update")
+        remind_writing_style(agent)
+        messages = agent.current_session["messages"]
+        # A system reminder should have been inserted before the last user message
+        system_msgs = [
+            m
+            for m in messages
+            if m["role"] == "system" and "Writing Style" in m.get("content", "")
+        ]
+        assert len(system_msgs) == 1
+
+    def test_reminder_contains_email(self):
+        from plugins.writing_style import remind_writing_style
+
+        agent = self._make_agent("send email to bob@company.com about deadline")
+        remind_writing_style(agent)
+        messages = agent.current_session["messages"]
+        system_msgs = [
+            m
+            for m in messages
+            if m["role"] == "system" and "Writing Style" in m.get("content", "")
+        ]
+        assert any("bob@company.com" in m["content"] for m in system_msgs)
+
+    def test_no_injection_when_not_drafting(self):
+        from plugins.writing_style import remind_writing_style
+
+        agent = self._make_agent("what is the weather today?")
+        remind_writing_style(agent)
+        messages = agent.current_session["messages"]
+        system_msgs = [m for m in messages if "Writing Style" in m.get("content", "")]
+        assert len(system_msgs) == 0
+
+    def test_no_injection_with_empty_messages(self):
+        from plugins.writing_style import remind_writing_style
+
+        agent = MagicMock()
+        agent.current_session = {"messages": []}
+        remind_writing_style(agent)  # should not raise
+
+    def test_generic_reminder_when_no_email_in_text(self):
+        from plugins.writing_style import remind_writing_style
+
+        agent = self._make_agent("compose a professional email for the board")
+        remind_writing_style(agent)
+        messages = agent.current_session["messages"]
+        system_msgs = [m for m in messages if "Writing Style" in m.get("content", "")]
+        assert len(system_msgs) == 1
+        # Should mention extracting recipient email
+        assert (
+            "recipient" in system_msgs[0]["content"].lower()
+            or "email" in system_msgs[0]["content"].lower()
+        )
