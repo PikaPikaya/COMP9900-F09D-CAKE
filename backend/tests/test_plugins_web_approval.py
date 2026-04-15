@@ -148,3 +148,25 @@ class TestSendCalendarPreview:
         assert payload["action"] == "delete"
         assert payload["event_id"] == "evt_02"
 
+class TestToolSets:
+    def test_email_write_tools_defined(self):
+        from plugins.web_approval import EMAIL_WRITE_TOOLS
+
+        assert "send" in EMAIL_WRITE_TOOLS
+        assert "reply" in EMAIL_WRITE_TOOLS
+
+    def test_calendar_write_tools_defined(self):
+        from plugins.web_approval import CALENDAR_WRITE_TOOLS
+
+        assert "create_event" in CALENDAR_WRITE_TOOLS
+        assert "delete_event" in CALENDAR_WRITE_TOOLS
+
+    def test_frontend_approval_tools_union(self):
+        from plugins.web_approval import (
+            FRONTEND_APPROVAL_TOOLS,
+            EMAIL_WRITE_TOOLS,
+            CALENDAR_WRITE_TOOLS,
+        )
+
+        assert EMAIL_WRITE_TOOLS <= FRONTEND_APPROVAL_TOOLS
+        assert CALENDAR_WRITE_TOOLS <= FRONTEND_APPROVAL_TOOLS
