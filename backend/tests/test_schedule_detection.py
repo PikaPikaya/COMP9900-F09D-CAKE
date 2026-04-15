@@ -16,7 +16,7 @@ Run:
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -34,7 +34,6 @@ from cron.detect_schedule_conflicts import (  # noqa: E402
     _conflict_id,
     _conflict_to_md,
     _detect_conflicts,
-    _ensure_utc,
     _event_to_md,
     _format_conflict_telegram,
     _parse_conflict_ids_from_memory,
@@ -46,7 +45,6 @@ from cron.detect_schedule_conflicts import (  # noqa: E402
     _times_conflict,
     _utc_now_line,
 )
-
 
 # ===========================================================================
 # Fixtures
@@ -572,9 +570,6 @@ class TestMainFlow:
                 mock_mem_instance.write_memory.return_value = "Memory saved"
                 MockMem.return_value = mock_mem_instance
 
-                result = (
-                    dsc.main.__wrapped__() if hasattr(dsc.main, "__wrapped__") else None
-                )
                 # Call through sys.argv mock
                 import sys as _sys
 
