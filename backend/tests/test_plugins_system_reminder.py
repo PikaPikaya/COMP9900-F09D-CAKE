@@ -1,8 +1,14 @@
+"""Tests for plugins/system_reminder.py – frontmatter parsing, pattern matching,
+reminder lookup, and injection logic."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
 
+# ---------------------------------------------------------------------------
+# _parse_frontmatter
+# ---------------------------------------------------------------------------
 
 
 class TestParseFrontmatter:
@@ -35,6 +41,12 @@ class TestParseFrontmatter:
         text = "---\nname: x\n---\n\n  Body here  "
         _, body = _parse_frontmatter(text)
         assert body == "Body here"
+
+
+# ---------------------------------------------------------------------------
+# _matches_pattern
+# ---------------------------------------------------------------------------
+
 
 class TestMatchesPattern:
     def test_exact_match(self):
@@ -69,6 +81,12 @@ class TestMatchesPattern:
 
         assert _matches_pattern(None, "something") is False
 
+
+# ---------------------------------------------------------------------------
+# _load_reminders
+# ---------------------------------------------------------------------------
+
+
 class TestLoadReminders:
     def test_loads_from_directory(self, tmp_path):
         from plugins.system_reminder import _load_reminders
@@ -100,6 +118,12 @@ class TestLoadReminders:
         (tmp_path / "unnamed.md").write_text("---\ntriggers: []\n---\nBody\n")
         reminders = _load_reminders(tmp_path)
         assert reminders == {}
+
+
+# ---------------------------------------------------------------------------
+# _find_reminder
+# ---------------------------------------------------------------------------
+
 
 class TestFindReminder:
     def _make_reminders(self, tool=None, path_pattern=None, command_pattern=None):
@@ -164,6 +188,12 @@ class TestFindReminder:
         result = _find_reminder(reminders, "edit", {"path": "myfile.py"})
         assert "edit" in result
         assert "myfile.py" in result
+
+
+# ---------------------------------------------------------------------------
+# inject_reminder (plugin hook)
+# ---------------------------------------------------------------------------
+
 
 class TestInjectReminder:
     def _make_agent(self, tool_name="run_shell", args=None, reminders=None):
