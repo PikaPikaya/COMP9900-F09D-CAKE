@@ -101,3 +101,50 @@ class TestSendEmailDraftPreview:
         assert "msg_999" in payload["content"]
         assert "Thanks!" in payload["content"]
 
+class TestSendCalendarPreview:
+    def test_create_event_preview(self):
+        from plugins.web_approval import _send_calendar_preview
+
+        io = MagicMock()
+        _send_calendar_preview(
+            io,
+            "create_event",
+            {
+                "title": "Sprint Review",
+                "start_time": "2026-04-10T14:00:00",
+                "end_time": "2026-04-10T15:00:00",
+                "description": "Quarterly review",
+            },
+        )
+        payload = io.send.call_args[0][0]
+        assert payload["type"] == "calendar_event_preview"
+        assert payload["action"] == "create"
+        assert payload["title"] == "Sprint Review"
+
+    def test_create_meet_preview(self):
+        from plugins.web_approval import _send_calendar_preview
+
+        io = MagicMock()
+        _send_calendar_preview(
+            io, "create_meet", {"title": "Sync", "duration": "30min"}
+        )
+        payload = io.send.call_args[0][0]
+        assert payload["action"] == "create_meet"
+
+    def test_update_event_preview(self):
+        from plugins.web_approval import _send_calendar_preview
+
+        io = MagicMock()
+        _send_calendar_preview(io, "update_event", {"event_id": "evt_01"})
+        payload = io.send.call_args[0][0]
+        assert payload["action"] == "update"
+
+    def test_delete_event_preview(self):
+        from plugins.web_approval import _send_calendar_preview
+
+        io = MagicMock()
+        _send_calendar_preview(io, "delete_event", {"event_id": "evt_02"})
+        payload = io.send.call_args[0][0]
+        assert payload["action"] == "delete"
+        assert payload["event_id"] == "evt_02"
+
