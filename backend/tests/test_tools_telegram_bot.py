@@ -27,3 +27,39 @@ class TestMissingCredentials:
         result = bot.telegram_get_bot_identity()
         assert "TELEGRAM_BOT_TOKEN" in result
 
+
+class TestSendSuccess:
+    @patch("tools.telegram_bot.requests.post")
+    def test_sends_and_returns_message_id(self, mock_post):
+        mock_post.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"ok": True, "result": {"message_id": 99}},
+        )
+        bot = _bot()
+        result = bot.telegram_send_text_message("Hello!")
+        assert "sent successfully" in result
+        assert "99" in result
+        assert "123456" in result
+
+    @patch("tools.telegram_bot.requests.post")
+    def test_explicit_chat_id_overrides_default(self, mock_post):
+        mock_post.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"ok": True, "result": {"message_id": 1}},
+        )
+        bot = _bot(chat_id="default")
+        bot.telegram_send_text_message("msg", chat_id="override")
+        _, kwargs = mock_post.call_args
+        assert kwargs["json"]["chat_id"] == "override"
+
+    @patch("tools.telegram_bot.requests.post")
+    def test_parse_mode_forwarded(self, mock_post):
+        mock_post.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"ok": True, "result": {"message_id": 1}},
+        )
+        bot = _bot()
+        bot.telegram_send_text_message("msg", parse_mode="HTML")
+        _, kwargs = mock_post.call_args
+        assert kwargs["json"]["parse_mode"] == "HTML"
+
