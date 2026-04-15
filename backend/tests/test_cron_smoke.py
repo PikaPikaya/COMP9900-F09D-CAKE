@@ -42,6 +42,53 @@ class TestDetectUrgentHelpers:
         assert dt is not None
         assert dt.month == 3
 
+    def test_parse_email_date_none(self):
+        from cron.detect_urgent_emails import _parse_email_date
+
+        assert _parse_email_date("") is None
+        assert _parse_email_date(None) is None
+
+    def test_parse_email_date_invalid(self):
+        from cron.detect_urgent_emails import _parse_email_date
+
+        assert _parse_email_date("not-a-date") is None
+
+    def test_is_automated_sender_noreply(self):
+        from cron.detect_urgent_emails import _is_automated_sender
+
+        assert _is_automated_sender("noreply@company.com") is True
+
+    def test_load_self_emails_empty_env(self, monkeypatch):
+        from cron.detect_urgent_emails import _load_self_emails_from_env
+
+        monkeypatch.delenv("GMAIL_ADDRESS", raising=False)
+        monkeypatch.delenv("GOOGLE_EMAIL", raising=False)
+        result = _load_self_emails_from_env()
+        assert isinstance(result, set)
+
+    def test_filter_emails_excludes_self_sent(self):
+        from cron.detect_urgent_emails import _filter_emails_for_urgency
+
+        self_emails = {"me@example.com"}
+        emails = [
+            {"from_email": "me@example.com", "subject": "To myself"},
+            {"from_email": "boss@company.com", "subject": "Important"},
+        ]
+        kept, stats = _filter_emails_for_urgency(emails, self_emails)
+        assert len(kept) == 1
+        assert kept[0]["subject"] == "Important"
+
+    def test_filter_emails_excludes_automated(self):
+        from cron.detect_urgent_emails import _filter_emails_for_urgency
+
+        emails = [
+            {"from_email": "noreply@newsletter.com", "subject": "Sale"},
+            {"from_email": "colleague@company.com", "subject": "Meeting"},
+        ]
+        kept, stats = _filter_emails_for_urgency(emails, set())
+        subjects = [e["subject"] for e in kept]
+        assert "Meeting" in subjects
+        assert "Sale" not in subjects
 
     def test_extract_sender_email_plain(self):
         from cron.detect_urgent_emails import _extract_sender_email
