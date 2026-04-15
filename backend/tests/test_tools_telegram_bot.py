@@ -139,3 +139,38 @@ class TestApiErrors:
         assert "sent successfully" in result
         assert "retry" in result.lower()
 
+
+class TestGetBotIdentity:
+    @patch("tools.telegram_bot.requests.get")
+    def test_success_returns_identity(self, mock_get):
+        mock_get.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {
+                "ok": True,
+                "result": {"id": 1, "username": "mybot", "first_name": "Test"},
+            },
+        )
+        bot = _bot()
+        result = bot.telegram_get_bot_identity()
+        assert "mybot" in result
+        assert "Test" in result
+
+    @patch("tools.telegram_bot.requests.get")
+    def test_api_error_returns_failure(self, mock_get):
+        mock_get.return_value = MagicMock(
+            status_code=401,
+            json=lambda: {"ok": False, "description": "Unauthorized"},
+        )
+        bot = _bot()
+        result = bot.telegram_get_bot_identity()
+        assert "Failed" in result
+        assert "Unauthorized" in result
+
+    @patch("tools.telegram_bot.requests.get")
+    def test_connection_error_returns_failure(self, mock_get):
+        import requests as req_lib
+
+        mock_get.side_effect = req_lib.exceptions.ConnectionError()
+        bot = _bot()
+        result = bot.telegram_get_bot_identity()
+        assert "Failed" in result
