@@ -148,6 +148,84 @@ class TestSendCalendarPreview:
         assert payload["action"] == "delete"
         assert payload["event_id"] == "evt_02"
 
+class TestRequireFrontendApproval:
+    def _make_agent(self, tool_name, approved=True, io=True):
+        agent = MagicMock()
+        agent.current_session = {
+            "pending_tool": {"name": tool_name, "arguments": {"to": "x@y.com"}}
+        }
+        if io:
+            agent.io = MagicMock()
+            agent.io.receive.return_value = {"approved": approved}
+        else:
+            agent.io = None
+        return agent
+
+    def test_non_sensitive_tool_skipped(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = MagicMock()
+        agent.current_session = {
+            "pending_tool": {"name": "read_inbox", "arguments": {}}
+        }
+        agent.io = MagicMock()
+        require_frontend_approval(agent)
+        agent.io.send.assert_not_called()
+
+    def test_no_pending_tool_skipped(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = MagicMock()
+        agent.current_session = {"pending_tool": None}
+        agent.io = MagicMock()
+        require_frontend_approval(agent)
+        agent.io.send.assert_not_called()
+
+    def test_no_io_skips_approval(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = self._make_agent("send", io=False)
+        # Should not raise even for a write tool in non-web mode
+        require_frontend_approval(agent)
+
+    def test_approved_does_not_raise(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = self._make_agent("send", approved=True)
+        require_frontend_approval(agent)  # should not raise
+
+    def test_reject_hard_raises(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = self._make_agent("send", approved=False)
+        agent.io.receive.return_value = {
+            "approved": False,
+            "mode": "reject_hard",
+            "feedback": "No thanks",
+        }
+        with pytest.raises(ValueError, match="rejected"):
+            require_frontend_approval(agent)
+
+    def test_reject_explain_raises(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = self._make_agent("send", approved=False)
+        agent.io.receive.return_value = {
+            "approved": False,
+            "mode": "reject_explain",
+            "feedback": "Why?",
+        }
+        with pytest.raises(ValueError, match="explanation"):
+            require_frontend_approval(agent)
+
+    def test_io_closed_raises(self):
+        from plugins.web_approval import require_frontend_approval
+
+        agent = self._make_agent("send")
+        agent.io.receive.return_value = {"type": "io_closed"}
+        with pytest.raises(ValueError, match="closed"):
+            require_frontend_approval(agent)
+
 class TestToolSets:
     def test_email_write_tools_defined(self):
         from plugins.web_approval import EMAIL_WRITE_TOOLS
