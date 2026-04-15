@@ -35,6 +35,41 @@ class TestGetWritingStyle:
         assert "alice@example.com" in result
         assert "professional" in result.lower()
 
+    def test_matching_section_returned(self):
+        from tools.writing_style import get_writing_style
+
+        content = (
+            "## writing-style:alice@example.com\n\n"
+            "Greeting: Hi Alice\nClosing: Cheers\nTone: casual\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.writing_style.Path", return_value=mock_path):
+            result = get_writing_style("alice@example.com")
+        assert "Hi Alice" in result
+        assert "Cheers" in result
+        assert "alice@example.com" in result
+
+    def test_section_stops_at_next_heading(self):
+        from tools.writing_style import get_writing_style
+
+        content = (
+            "## writing-style:alice@example.com\n\n"
+            "Greeting: Hi Alice\n\n"
+            "## writing-style:bob@example.com\n\n"
+            "Greeting: Hi Bob\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.writing_style.Path", return_value=mock_path):
+            result = get_writing_style("alice@example.com")
+        assert "Hi Alice" in result
+        assert "Hi Bob" not in result
+
     def test_empty_section_returns_default(self):
         from tools.writing_style import get_writing_style
 
