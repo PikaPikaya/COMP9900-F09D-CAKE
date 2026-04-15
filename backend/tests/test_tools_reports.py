@@ -199,3 +199,22 @@ class TestMeetingHelpers:
         assert len(events) == 1
         assert events[0]["title"] == "Meeting A"
         assert err == ""
+
+    def test_parse_events_yaml_like(self):
+        from tools.meeting_summary import _parse_events_json
+
+        block = (
+            "event_id: email_abc\ntitle: Test Meeting\nstart_time: 2026-04-10T14:00:00+00:00\n"
+            "---\n"
+            "event_id: email_def\ntitle: Another\nstart_time: 2026-04-11T10:00:00+00:00\n"
+        )
+        events, err = _parse_events_json(block)
+        assert len(events) == 2
+        assert err == ""
+
+    def test_parse_conflicts_json_empty(self):
+        from tools.meeting_summary import _parse_conflicts_json
+
+        conflicts, err = _parse_conflicts_json("")
+        assert conflicts == []
+
