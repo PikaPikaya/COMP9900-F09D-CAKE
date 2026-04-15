@@ -1,3 +1,5 @@
+"""Tests for tools/writing_style.py – get_writing_style."""
+
 from __future__ import annotations
 
 from unittest.mock import patch, MagicMock
