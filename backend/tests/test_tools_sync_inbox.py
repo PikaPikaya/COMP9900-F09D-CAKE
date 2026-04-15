@@ -62,3 +62,62 @@ class TestSyncInboxSubprocess:
         result = sync_inbox()
         assert "sync failed" in result.lower()
 
+    @patch("tools.sync_inbox._project_root")
+    @patch("tools.sync_inbox.subprocess.run")
+    def test_success_with_full_metrics(self, mock_run, mock_root, tmp_path):
+        mock_root.return_value = self._make_root(tmp_path)
+        proc = MagicMock()
+        proc.returncode = 0
+        proc.stdout = (
+            "[run #1] Synced 5 new emails (from 30 total in last 5 days). Cache now has 120 emails.\n"
+            "[run #1] Synced 10 contacts (3 new, 2 updated, 5 unchanged)\n"
+        )
+        proc.stderr = ""
+        mock_run.return_value = proc
+
+        result = sync_inbox()
+        assert "5 new" in result
+        assert "120" in result
+        assert "3 new" in result
+        assert "sync completed" in result.lower()
+
+    @patch("tools.sync_inbox._project_root")
+    @patch("tools.sync_inbox.subprocess.run")
+    def test_success_with_missing_metrics_shows_fallback(
+        self, mock_run, mock_root, tmp_path
+    ):
+        mock_root.return_value = self._make_root(tmp_path)
+        proc = MagicMock()
+        proc.returncode = 0
+        proc.stdout = "Done."
+        proc.stderr = ""
+        mock_run.return_value = proc
+
+        result = sync_inbox()
+        assert "metrics not found" in result.lower()
+
+    @patch("tools.sync_inbox._project_root")
+    @patch("tools.sync_inbox.subprocess.run")
+    def test_crm_completed_flag_detected(self, mock_run, mock_root, tmp_path):
+        mock_root.return_value = self._make_root(tmp_path)
+        proc = MagicMock()
+        proc.returncode = 0
+        proc.stdout = "CRM analysis completed. All done."
+        proc.stderr = ""
+        mock_run.return_value = proc
+
+        result = sync_inbox()
+        assert "crm analysis completed" in result.lower()
+
+    @patch("tools.sync_inbox._project_root")
+    @patch("tools.sync_inbox.subprocess.run")
+    def test_new_contacts_list_included(self, mock_run, mock_root, tmp_path):
+        mock_root.return_value = self._make_root(tmp_path)
+        proc = MagicMock()
+        proc.returncode = 0
+        proc.stdout = "New contacts: alice@example.com, bob@example.com"
+        proc.stderr = ""
+        mock_run.return_value = proc
+
+        result = sync_inbox()
+        assert "alice@example.com" in result
