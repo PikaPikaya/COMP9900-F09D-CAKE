@@ -52,6 +52,30 @@ class TestGetWritingStyle:
         assert "Cheers" in result
         assert "alice@example.com" in result
 
+    def test_email_normalized_to_lowercase(self):
+        from tools.writing_style import get_writing_style
+
+        content = "## writing-style:alice@example.com\n\nGreeting: Hi Alice\n"
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.writing_style.Path", return_value=mock_path):
+            result = get_writing_style("ALICE@EXAMPLE.COM")
+        assert "Hi Alice" in result
+
+    def test_name_angle_bracket_format_extracted(self):
+        from tools.writing_style import get_writing_style
+
+        content = "## writing-style:alice@example.com\n\nGreeting: Dear Alice\n"
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.writing_style.Path", return_value=mock_path):
+            result = get_writing_style("Alice Smith <alice@example.com>")
+        assert "Dear Alice" in result
+
     def test_section_stops_at_next_heading(self):
         from tools.writing_style import get_writing_style
 
