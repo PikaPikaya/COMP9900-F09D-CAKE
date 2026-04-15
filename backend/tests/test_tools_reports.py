@@ -142,3 +142,60 @@ class TestShowWeeklySummary:
             result = ws.show_weekly_summary()
         assert "42" in result
         assert key in result
+
+class TestMeetingHelpers:
+    def test_parse_iso_valid(self):
+        from tools.meeting_summary import _parse_iso
+
+        dt = _parse_iso("2026-04-10T14:00:00+00:00")
+        assert dt is not None
+        assert dt.year == 2026
+
+    def test_parse_iso_z_suffix(self):
+        from tools.meeting_summary import _parse_iso
+
+        dt = _parse_iso("2026-04-10T14:00:00Z")
+        assert dt is not None
+
+    def test_parse_iso_none(self):
+        from tools.meeting_summary import _parse_iso
+
+        assert _parse_iso(None) is None
+        assert _parse_iso("not-a-date") is None
+
+    def test_ensure_utc_naive(self):
+        from tools.meeting_summary import _ensure_utc
+        from datetime import datetime
+
+        naive = datetime(2026, 4, 10, 14, 0, 0)
+        result = _ensure_utc(naive)
+        assert result.tzinfo is not None
+
+    def test_fmt_dt_valid(self):
+        from tools.meeting_summary import _fmt_dt
+
+        result = _fmt_dt("2026-04-10T14:00:00+00:00")
+        assert "Apr" in result
+        assert "14:00" in result
+
+    def test_fmt_dt_none(self):
+        from tools.meeting_summary import _fmt_dt
+
+        assert _fmt_dt(None) == ""
+
+    def test_parse_events_json_empty(self):
+        from tools.meeting_summary import _parse_events_json
+
+        events, err = _parse_events_json("")
+        assert events == []
+        assert err == ""
+
+    def test_parse_events_json_valid_json(self):
+        from tools.meeting_summary import _parse_events_json
+        import json
+
+        data = [{"title": "Meeting A", "start_time": "2026-04-10T14:00:00+00:00"}]
+        events, err = _parse_events_json(json.dumps(data))
+        assert len(events) == 1
+        assert events[0]["title"] == "Meeting A"
+        assert err == ""
