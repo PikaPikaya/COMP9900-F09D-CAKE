@@ -101,3 +101,67 @@ class TestLoadReminders:
         reminders = _load_reminders(tmp_path)
         assert reminders == {}
 
+class TestFindReminder:
+    def _make_reminders(self, tool=None, path_pattern=None, command_pattern=None):
+        triggers = [{}]
+        if tool:
+            triggers[0]["tool"] = tool
+        if path_pattern:
+            triggers[0]["path_pattern"] = path_pattern
+        if command_pattern:
+            triggers[0]["command_pattern"] = command_pattern
+        return {
+            "test-reminder": {
+                "content": "Reminder: ${tool_name} used on ${file_path}",
+                "triggers": triggers,
+            }
+        }
+
+    def test_matches_by_tool_name(self):
+        from plugins.system_reminder import _find_reminder
+
+        reminders = self._make_reminders(tool="run_shell")
+        result = _find_reminder(reminders, "run_shell", {})
+        assert result is not None
+        assert "run_shell" in result
+
+    def test_no_match_returns_none(self):
+        from plugins.system_reminder import _find_reminder
+
+        reminders = self._make_reminders(tool="run_shell")
+        result = _find_reminder(reminders, "read_file", {})
+        assert result is None
+
+    def test_matches_path_pattern(self):
+        from plugins.system_reminder import _find_reminder
+
+        reminders = self._make_reminders(path_pattern="*.py")
+        result = _find_reminder(reminders, "any_tool", {"path": "agent.py"})
+        assert result is not None
+
+    def test_path_mismatch_returns_none(self):
+        from plugins.system_reminder import _find_reminder
+
+        reminders = self._make_reminders(path_pattern="*.py")
+        result = _find_reminder(reminders, "any_tool", {"path": "file.txt"})
+        assert result is None
+
+    def test_tool_and_path_both_required(self):
+        from plugins.system_reminder import _find_reminder
+
+        reminders = self._make_reminders(tool="write_file", path_pattern="*.md")
+        # tool matches but path doesn't
+        result = _find_reminder(reminders, "write_file", {"path": "x.py"})
+        assert result is None
+        # both match
+        result = _find_reminder(reminders, "write_file", {"path": "README.md"})
+        assert result is not None
+
+    def test_placeholder_substitution(self):
+        from plugins.system_reminder import _find_reminder
+
+        reminders = self._make_reminders(tool="edit")
+        result = _find_reminder(reminders, "edit", {"path": "myfile.py"})
+        assert "edit" in result
+        assert "myfile.py" in result
+
