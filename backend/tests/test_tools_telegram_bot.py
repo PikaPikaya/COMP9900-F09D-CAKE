@@ -90,3 +90,52 @@ class TestMessageTruncation:
         _, kwargs = mock_post.call_args
         assert kwargs["json"]["text"] == short
 
+
+class TestApiErrors:
+    @patch("tools.telegram_bot.time.sleep", return_value=None)
+    @patch("tools.telegram_bot.requests.post")
+    def test_api_error_returns_failure(self, mock_post, mock_sleep):
+        mock_post.return_value = MagicMock(
+            status_code=400,
+            json=lambda: {"ok": False, "description": "Bad Request"},
+        )
+        bot = _bot()
+        result = bot.telegram_send_text_message("msg", max_retries=2)
+        assert "Failed" in result
+
+    @patch("tools.telegram_bot.time.sleep", return_value=None)
+    @patch("tools.telegram_bot.requests.post")
+    def test_connection_error_retries_and_fails(self, mock_post, mock_sleep):
+        import requests as req_lib
+
+        mock_post.side_effect = req_lib.exceptions.ConnectionError("no network")
+        bot = _bot()
+        result = bot.telegram_send_text_message("msg", max_retries=2)
+        assert "Failed" in result
+        assert mock_post.call_count == 2
+
+    @patch("tools.telegram_bot.time.sleep", return_value=None)
+    @patch("tools.telegram_bot.requests.post")
+    def test_timeout_error_retries_and_fails(self, mock_post, mock_sleep):
+        import requests as req_lib
+
+        mock_post.side_effect = req_lib.exceptions.Timeout("timeout")
+        bot = _bot()
+        result = bot.telegram_send_text_message("msg", max_retries=2)
+        assert "Failed" in result
+
+    @patch("tools.telegram_bot.time.sleep", return_value=None)
+    @patch("tools.telegram_bot.requests.post")
+    def test_succeeds_on_second_attempt(self, mock_post, mock_sleep):
+        import requests as req_lib
+
+        success = MagicMock(
+            status_code=200,
+            json=lambda: {"ok": True, "result": {"message_id": 5}},
+        )
+        mock_post.side_effect = [req_lib.exceptions.ConnectionError(), success]
+        bot = _bot()
+        result = bot.telegram_send_text_message("msg", max_retries=3)
+        assert "sent successfully" in result
+        assert "retry" in result.lower()
+
