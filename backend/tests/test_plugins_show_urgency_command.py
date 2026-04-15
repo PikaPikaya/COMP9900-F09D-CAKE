@@ -1,3 +1,5 @@
+"""Tests for plugins/show_urgency_command.py – handle_show_urgency_command hook."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
