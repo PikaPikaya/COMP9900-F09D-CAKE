@@ -1,8 +1,14 @@
+"""Tests for plugins/web_approval.py – helper functions and approval logic."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
 
 import pytest
+
+# ---------------------------------------------------------------------------
+# _get_description
+# ---------------------------------------------------------------------------
 
 
 class TestGetDescription:
@@ -54,6 +60,12 @@ class TestGetDescription:
         result = _get_description("some_unknown_tool", {})
         assert "some_unknown_tool" in result
 
+
+# ---------------------------------------------------------------------------
+# _send_email_draft_preview
+# ---------------------------------------------------------------------------
+
+
 class TestSendEmailDraftPreview:
     def test_send_preview_contains_to_and_subject(self):
         from plugins.web_approval import _send_email_draft_preview
@@ -101,6 +113,12 @@ class TestSendEmailDraftPreview:
         assert "msg_999" in payload["content"]
         assert "Thanks!" in payload["content"]
 
+
+# ---------------------------------------------------------------------------
+# _send_calendar_preview
+# ---------------------------------------------------------------------------
+
+
 class TestSendCalendarPreview:
     def test_create_event_preview(self):
         from plugins.web_approval import _send_calendar_preview
@@ -147,6 +165,12 @@ class TestSendCalendarPreview:
         payload = io.send.call_args[0][0]
         assert payload["action"] == "delete"
         assert payload["event_id"] == "evt_02"
+
+
+# ---------------------------------------------------------------------------
+# require_frontend_approval
+# ---------------------------------------------------------------------------
+
 
 class TestRequireFrontendApproval:
     def _make_agent(self, tool_name, approved=True, io=True):
@@ -225,6 +249,12 @@ class TestRequireFrontendApproval:
         agent.io.receive.return_value = {"type": "io_closed"}
         with pytest.raises(ValueError, match="closed"):
             require_frontend_approval(agent)
+
+
+# ---------------------------------------------------------------------------
+# EMAIL_WRITE_TOOLS / CALENDAR_WRITE_TOOLS sets
+# ---------------------------------------------------------------------------
+
 
 class TestToolSets:
     def test_email_write_tools_defined(self):
