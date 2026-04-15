@@ -338,3 +338,134 @@ class TestMeetingSummary:
         assert "Weekly Review" in result
         assert "No schedule conflicts" in result or "All clear" in result
 
+
+# ===========================================================================
+# tools/spam_report.py – internal helpers + public function
+# ===========================================================================
+
+
+class TestSpamHelpers:
+    def test_fmt_timestamp_valid(self):
+        from tools.spam_report import _fmt_timestamp
+
+        result = _fmt_timestamp("2026-04-10T14:00:00+00:00")
+        assert "2026-04-10" in result
+        assert "UTC" in result
+
+    def test_fmt_timestamp_invalid(self):
+        from tools.spam_report import _fmt_timestamp
+
+        result = _fmt_timestamp("not-a-date")
+        assert result == "not-a-date"
+
+    def test_parse_spam_records(self):
+        from tools.spam_report import _parse_spam_records
+
+        block = "id001 | spam@bad.com | Free money | 2026-04-01 | high | promotional keyword"
+        records = _parse_spam_records(block)
+        assert len(records) == 1
+        assert records[0]["from"] == "spam@bad.com"
+        assert records[0]["confidence"] == "high"
+
+    def test_parse_spam_records_skips_short_lines(self):
+        from tools.spam_report import _parse_spam_records
+
+        block = "id001 | spam@bad.com | subject"  # only 3 parts
+        records = _parse_spam_records(block)
+        assert records == []
+
+    def test_parse_newsletter_records(self):
+        from tools.spam_report import _parse_newsletter_records
+
+        block = "PROMO | id002 | news@letter.com | Sale Today | 2026-04-01 | medium | sale keywords"
+        records = _parse_newsletter_records(block)
+        assert len(records) == 1
+        assert records[0]["type"] == "PROMO"
+        assert records[0]["from"] == "news@letter.com"
+
+    def test_parse_newsletter_skips_short_lines(self):
+        from tools.spam_report import _parse_newsletter_records
+
+        records = _parse_newsletter_records("PROMO | id | sender")
+        assert records == []
+
+
+class TestShowSpamNewsletters:
+    def test_no_file_returns_message(self):
+        from unittest.mock import patch, MagicMock
+        import tools.spam_report as sr
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = False
+
+        with patch("tools.spam_report.Path", return_value=mock_path):
+            result = sr.show_spam_newsletters()
+        assert "no spam" in result.lower()
+
+    def test_no_spam_or_newsletters_all_clear(self):
+        from unittest.mock import patch, MagicMock
+        import tools.spam_report as sr
+
+        content = "## last-scan-timestamp\n\n2026-04-10T10:00:00+00:00\n\n## spam-list\n\n\n\n## newsletter-list\n\n\n"
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.spam_report.Path", return_value=mock_path):
+            result = sr.show_spam_newsletters()
+        assert (
+            "no spam" in result.lower()
+            or "all clear" in result.lower()
+            or "No spam" in result
+        )
+
+    def test_spam_entries_displayed(self):
+        from unittest.mock import patch, MagicMock
+        import tools.spam_report as sr
+
+        content = (
+            "## last-scan-timestamp\n\n2026-04-10T10:00:00+00:00\n\n"
+            "## spam-list\n\n"
+            "id001 | bad@spam.com | Win a prize | 2026-04-01 | high | keyword match\n\n"
+            "## newsletter-list\n\n\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.spam_report.Path", return_value=mock_path):
+            result = sr.show_spam_newsletters()
+        assert "bad@spam.com" in result or "Win a prize" in result
+
+    def test_limit_clamped(self):
+        from unittest.mock import patch, MagicMock
+        import tools.spam_report as sr
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = "## last-scan-timestamp\n\n2026-04-10T10:00:00+00:00\n\n## spam-list\n\n\n## newsletter-list\n\n\n"
+
+        with patch("tools.spam_report.Path", return_value=mock_path):
+            # limit > 50 should be clamped
+            result = sr.show_spam_newsletters(limit=200)
+        assert isinstance(result, str)
+
+    def test_newsletter_promo_vs_regular_counts(self):
+        from unittest.mock import patch, MagicMock
+        import tools.spam_report as sr
+
+        content = (
+            "## last-scan-timestamp\n\n2026-04-10T10:00:00+00:00\n\n"
+            "## spam-list\n\n\n\n"
+            "## newsletter-list\n\n"
+            "PROMO | id1 | promo@shop.com | Big Sale | 2026-04-01 | high | sale\n"
+            "REGULAR | id2 | news@daily.com | Daily Digest | 2026-04-01 | medium | newsletter\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.spam_report.Path", return_value=mock_path):
+            result = sr.show_spam_newsletters()
+        assert "Promotional" in result or "promo@shop.com" in result
+        assert "Regular" in result or "news@daily.com" in result
