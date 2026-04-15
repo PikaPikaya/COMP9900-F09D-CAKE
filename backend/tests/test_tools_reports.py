@@ -99,3 +99,46 @@ class TestShowUrgencyLog:
             result = ul.show_urgency_log(limit=0)
         assert isinstance(result, str)
 
+
+class TestShowWeeklySummary:
+    def test_no_memory_file_returns_message(self):
+        from unittest.mock import patch, MagicMock
+        import tools.weekly_summary as ws
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = False
+
+        with patch("tools.weekly_summary.Path", return_value=mock_path):
+            result = ws.show_weekly_summary()
+        assert "not found" in result.lower() or "does not exist" in result.lower()
+
+    def test_missing_weekly_key_returns_message(self):
+        from unittest.mock import patch, MagicMock
+        import tools.weekly_summary as ws
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = "## other-key\n\nstuff\n"
+
+        with patch("tools.weekly_summary.Path", return_value=mock_path):
+            result = ws.show_weekly_summary()
+        assert "not been generated" in result.lower() or "not found" in result.lower()
+
+    def test_returns_weekly_block_when_found(self):
+        from unittest.mock import patch, MagicMock
+        import tools.weekly_summary as ws
+        from datetime import datetime
+
+        now = datetime.now()
+        year, week, _ = now.isocalendar()
+        key = f"weekly-stats-{year}-w{week:02d}"
+
+        content = f"## {key}\n\n**Emails:** 42\n**Urgent:** 3\n"
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.weekly_summary.Path", return_value=mock_path):
+            result = ws.show_weekly_summary()
+        assert "42" in result
+        assert key in result
