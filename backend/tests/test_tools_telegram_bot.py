@@ -1,10 +1,26 @@
+"""Tests for tools/telegram_bot.py – TelegramBotNotifier."""
+
 from __future__ import annotations
+
 from unittest.mock import MagicMock, patch
+
+
 from tools.telegram_bot import TelegramBotNotifier, TELEGRAM_MAX_MESSAGE_LENGTH
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
 
 
 def _bot(token="test-token", chat_id="123456") -> TelegramBotNotifier:
     return TelegramBotNotifier(bot_token=token, default_chat_id=chat_id)
+
+
+# ---------------------------------------------------------------------------
+# Missing credentials
+# ---------------------------------------------------------------------------
+
+
 class TestMissingCredentials:
     def test_missing_token_returns_error(self, monkeypatch):
         monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
@@ -26,6 +42,11 @@ class TestMissingCredentials:
         bot = TelegramBotNotifier(bot_token="", default_chat_id="")
         result = bot.telegram_get_bot_identity()
         assert "TELEGRAM_BOT_TOKEN" in result
+
+
+# ---------------------------------------------------------------------------
+# Successful send
+# ---------------------------------------------------------------------------
 
 
 class TestSendSuccess:
@@ -63,6 +84,12 @@ class TestSendSuccess:
         _, kwargs = mock_post.call_args
         assert kwargs["json"]["parse_mode"] == "HTML"
 
+
+# ---------------------------------------------------------------------------
+# Message truncation
+# ---------------------------------------------------------------------------
+
+
 class TestMessageTruncation:
     @patch("tools.telegram_bot.requests.post")
     def test_long_message_is_truncated(self, mock_post):
@@ -89,6 +116,11 @@ class TestMessageTruncation:
         bot.telegram_send_text_message(short)
         _, kwargs = mock_post.call_args
         assert kwargs["json"]["text"] == short
+
+
+# ---------------------------------------------------------------------------
+# API errors and retries
+# ---------------------------------------------------------------------------
 
 
 class TestApiErrors:
@@ -138,6 +170,11 @@ class TestApiErrors:
         result = bot.telegram_send_text_message("msg", max_retries=3)
         assert "sent successfully" in result
         assert "retry" in result.lower()
+
+
+# ---------------------------------------------------------------------------
+# get_bot_identity
+# ---------------------------------------------------------------------------
 
 
 class TestGetBotIdentity:
