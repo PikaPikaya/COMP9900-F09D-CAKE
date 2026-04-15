@@ -1,6 +1,14 @@
+"""Tests for plugins/writing_style.py – _extract_email_from_text,
+_is_drafting_email, and remind_writing_style hook."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
+
+
+# ---------------------------------------------------------------------------
+# _extract_email_from_text
+# ---------------------------------------------------------------------------
 
 
 class TestExtractEmailFromText:
@@ -28,6 +36,11 @@ class TestExtractEmailFromText:
 
         result = _extract_email_from_text("send to ALICE@EXAMPLE.COM")
         assert result == "alice@example.com"
+
+
+# ---------------------------------------------------------------------------
+# _is_drafting_email
+# ---------------------------------------------------------------------------
 
 
 class TestIsDraftingEmail:
@@ -84,6 +97,11 @@ class TestIsDraftingEmail:
         is_drafting, email = _is_drafting_email(msgs)
         assert is_drafting is True
         assert email is None
+
+
+# ---------------------------------------------------------------------------
+# remind_writing_style (plugin hook)
+# ---------------------------------------------------------------------------
 
 
 class TestRemindWritingStyle:
