@@ -268,3 +268,24 @@ class TestSyncGmailInboxHelpers:
         result = _get_new_contacts(csv_file, existing)
         assert "new@example.com" in result
         assert "old@example.com" not in result
+
+class TestCronMainSmoke:
+    @patch("cron.detect_urgent_emails._fetch_emails_from_gmail", return_value=[])
+    def test_detect_urgent_no_emails_exits_zero(self, mock_fetch, tmp_path):
+        import cron.detect_urgent_emails as due
+
+        original_argv = sys.argv
+        sys.argv = ["detect_urgent_emails.py"]
+        try:
+            with patch.object(due, "Memory") as MockMem:
+                mock_mem = MagicMock()
+                mock_mem.read_memory.return_value = (
+                    "Memory not found: urgent-log-recent"
+                )
+                mock_mem.write_memory.return_value = "saved"
+                MockMem.return_value = mock_mem
+                ret = due.main()
+        finally:
+            sys.argv = original_argv
+
+        assert ret == 0
