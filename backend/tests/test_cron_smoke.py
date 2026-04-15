@@ -90,5 +90,36 @@ class TestDetectUrgentHelpers:
         assert "Meeting" in subjects
         assert "Sale" not in subjects
 
+    def test_utc_now_line_contains_utc(self):
+        from cron.detect_urgent_emails import _utc_now_line
+
+        line = _utc_now_line()
+        assert "UTC" in line
+
+    def test_utc_now_line_fixed_time(self):
+        from cron.detect_urgent_emails import _utc_now_line
+
+        t = datetime(2026, 4, 10, 14, 5, 0, tzinfo=timezone.utc)
+        line = _utc_now_line(t)
+        assert "2026-04-10" in line
+
+    def test_escape_telegram_html(self):
+        from cron.detect_urgent_emails import _escape_telegram_html
+
+        result = _escape_telegram_html("<b>Hello & World</b>")
+        assert "&lt;" in result
+        assert "&gt;" in result
+        assert "&amp;" in result
+
+    def test_extract_sender_email(self):
+        from cron.detect_urgent_emails import _extract_sender_email
+
+        result = _extract_sender_email("Alice <alice@example.com>")
+        assert result == "alice@example.com"
+
     def test_extract_sender_email_plain(self):
         from cron.detect_urgent_emails import _extract_sender_email
+
+        result = _extract_sender_email("alice@example.com")
+        assert result == "alice@example.com"
+
