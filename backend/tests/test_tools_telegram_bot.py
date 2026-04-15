@@ -63,3 +63,30 @@ class TestSendSuccess:
         _, kwargs = mock_post.call_args
         assert kwargs["json"]["parse_mode"] == "HTML"
 
+class TestMessageTruncation:
+    @patch("tools.telegram_bot.requests.post")
+    def test_long_message_is_truncated(self, mock_post):
+        mock_post.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"ok": True, "result": {"message_id": 1}},
+        )
+        bot = _bot()
+        long_text = "x" * (TELEGRAM_MAX_MESSAGE_LENGTH + 100)
+        bot.telegram_send_text_message(long_text)
+        _, kwargs = mock_post.call_args
+        sent = kwargs["json"]["text"]
+        assert len(sent) <= TELEGRAM_MAX_MESSAGE_LENGTH
+        assert "truncated" in sent
+
+    @patch("tools.telegram_bot.requests.post")
+    def test_short_message_not_truncated(self, mock_post):
+        mock_post.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {"ok": True, "result": {"message_id": 1}},
+        )
+        bot = _bot()
+        short = "Hello World"
+        bot.telegram_send_text_message(short)
+        _, kwargs = mock_post.call_args
+        assert kwargs["json"]["text"] == short
+
