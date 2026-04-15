@@ -69,3 +69,35 @@ class TestMatchesPattern:
 
         assert _matches_pattern(None, "something") is False
 
+class TestLoadReminders:
+    def test_loads_from_directory(self, tmp_path):
+        from plugins.system_reminder import _load_reminders
+
+        reminder_file = tmp_path / "test.md"
+        reminder_file.write_text(
+            "---\nname: my-reminder\ntriggers:\n  - tool: run_shell\n---\nRemember this!\n",
+            encoding="utf-8",
+        )
+        reminders = _load_reminders(tmp_path)
+        assert "my-reminder" in reminders
+        assert "Remember this!" in reminders["my-reminder"]["content"]
+
+    def test_empty_directory_returns_empty(self, tmp_path):
+        from plugins.system_reminder import _load_reminders
+
+        reminders = _load_reminders(tmp_path)
+        assert reminders == {}
+
+    def test_nonexistent_directory_returns_empty(self, tmp_path):
+        from plugins.system_reminder import _load_reminders
+
+        reminders = _load_reminders(tmp_path / "no_such_dir")
+        assert reminders == {}
+
+    def test_file_without_name_skipped(self, tmp_path):
+        from plugins.system_reminder import _load_reminders
+
+        (tmp_path / "unnamed.md").write_text("---\ntriggers: []\n---\nBody\n")
+        reminders = _load_reminders(tmp_path)
+        assert reminders == {}
+
