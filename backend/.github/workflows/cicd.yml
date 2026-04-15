@@ -24,3 +24,22 @@ jobs:
           ruff check . --fix --exit-zero
           ruff format . --check
 
+  test:
+    name: Tests (non real_api)
+    needs: [lint]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pytest pytest-cov
+      - name: Run tests
+        run: pytest tests/ -m "not real_api"
+
