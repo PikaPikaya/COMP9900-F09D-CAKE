@@ -1,3 +1,9 @@
+"""Smoke tests for cron scripts – all external calls (Gmail, LLM, Telegram) are mocked.
+
+These tests verify pure-logic helper functions and that main() entry points
+handle edge cases without raising unhandled exceptions.
+"""
+
 from __future__ import annotations
 
 import sys
@@ -9,6 +15,13 @@ from unittest.mock import MagicMock, patch
 # Make project root importable
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
+
+
+# ===========================================================================
+# cron/detect_urgent_emails.py – pure helpers
+# ===========================================================================
+
+
 class TestDetectUrgentHelpers:
     def test_extract_email_candidates_plain(self):
         from cron.detect_urgent_emails import _extract_email_candidates
@@ -57,6 +70,18 @@ class TestDetectUrgentHelpers:
         from cron.detect_urgent_emails import _is_automated_sender
 
         assert _is_automated_sender("noreply@company.com") is True
+
+    def test_is_automated_sender_normal(self):
+        from cron.detect_urgent_emails import _is_automated_sender
+
+        assert _is_automated_sender("alice@company.com") is False
+
+    def test_load_self_emails_from_env(self, monkeypatch):
+        from cron.detect_urgent_emails import _load_self_emails_from_env
+
+        monkeypatch.setenv("GMAIL_ADDRESS", "me@example.com")
+        result = _load_self_emails_from_env()
+        assert "me@example.com" in result
 
     def test_load_self_emails_empty_env(self, monkeypatch):
         from cron.detect_urgent_emails import _load_self_emails_from_env
@@ -122,6 +147,11 @@ class TestDetectUrgentHelpers:
 
         result = _extract_sender_email("alice@example.com")
         assert result == "alice@example.com"
+
+
+# ===========================================================================
+# cron/extract_writing_style.py – pure helpers
+# ===========================================================================
 
 
 class TestExtractWritingStyleHelpers:
@@ -241,6 +271,12 @@ class TestExtractWritingStyleHelpers:
         assert "Hi {name}," in result
         assert "Best regards," in result
 
+
+# ===========================================================================
+# cron/sync_gmail_inbox.py – pure helpers
+# ===========================================================================
+
+
 class TestSyncGmailInboxHelpers:
     def test_get_existing_emails_no_file(self, tmp_path):
         from cron.sync_gmail_inbox import _get_existing_emails
@@ -268,6 +304,12 @@ class TestSyncGmailInboxHelpers:
         result = _get_new_contacts(csv_file, existing)
         assert "new@example.com" in result
         assert "old@example.com" not in result
+
+
+# ===========================================================================
+# main() smoke: no emails → returns 0 without crashing
+# ===========================================================================
+
 
 class TestCronMainSmoke:
     @patch("cron.detect_urgent_emails._fetch_emails_from_gmail", return_value=[])
