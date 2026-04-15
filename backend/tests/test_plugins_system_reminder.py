@@ -36,3 +36,36 @@ class TestParseFrontmatter:
         _, body = _parse_frontmatter(text)
         assert body == "Body here"
 
+class TestMatchesPattern:
+    def test_exact_match(self):
+        from plugins.system_reminder import _matches_pattern
+
+        assert _matches_pattern("run", "run") is True
+
+    def test_glob_wildcard(self):
+        from plugins.system_reminder import _matches_pattern
+
+        assert _matches_pattern("*.py", "agent.py") is True
+        assert _matches_pattern("*.py", "agent.txt") is False
+
+    def test_list_of_patterns(self):
+        from plugins.system_reminder import _matches_pattern
+
+        assert _matches_pattern(["*.py", "*.md"], "README.md") is True
+        assert _matches_pattern(["*.py", "*.md"], "image.png") is False
+
+    def test_empty_pattern_returns_false(self):
+        from plugins.system_reminder import _matches_pattern
+
+        assert _matches_pattern("", "anything") is False
+
+    def test_empty_value_returns_false(self):
+        from plugins.system_reminder import _matches_pattern
+
+        assert _matches_pattern("*.py", "") is False
+
+    def test_none_pattern_returns_false(self):
+        from plugins.system_reminder import _matches_pattern
+
+        assert _matches_pattern(None, "something") is False
+
