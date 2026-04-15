@@ -123,3 +123,28 @@ class TestDetectUrgentHelpers:
         result = _extract_sender_email("alice@example.com")
         assert result == "alice@example.com"
 
+
+class TestExtractWritingStyleHelpers:
+    def test_extract_email_address_angle_bracket(self):
+        from cron.extract_writing_style import _extract_email_address
+
+        result = _extract_email_address("Alice <alice@example.com>")
+        assert result == "alice@example.com"
+
+    def test_extract_email_address_plain(self):
+        from cron.extract_writing_style import _extract_email_address
+
+        result = _extract_email_address("ALICE@EXAMPLE.COM")
+        assert result == "alice@example.com"
+
+    def test_extract_email_address_empty(self):
+        from cron.extract_writing_style import _extract_email_address
+
+        assert _extract_email_address("") == ""
+
+    def test_extract_self_emails_from_env(self, monkeypatch):
+        from cron.extract_writing_style import _extract_self_emails
+
+        monkeypatch.setenv("GMAIL_ADDRESS", "me@example.com")
+        result = _extract_self_emails()
+        assert "me@example.com" in result
