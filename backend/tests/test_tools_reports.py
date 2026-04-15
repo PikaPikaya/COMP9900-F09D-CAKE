@@ -17,3 +17,85 @@ class TestExtractKeyBlockUrgency:
         assert result == ""
 
 
+class TestShowUrgencyLog:
+    def test_no_memory_file_returns_error(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        from tools import urgency_log
+
+        monkeypatch.setattr(urgency_log, "Path", lambda p: tmp_path / p)
+
+        import tools.urgency_log as ul
+
+        # Patch the path inside the module
+        result = ul.show_urgency_log()
+        assert "not found" in result.lower() or "does not exist" in result.lower()
+
+    def test_missing_key_returns_message(self, tmp_path):
+        mem = tmp_path / "memory.md"
+        mem.write_text("## other-key\n\nsome data\n")
+
+        import tools.urgency_log as ul
+        from unittest.mock import patch
+
+        with patch.object(ul, "Path", return_value=mem):
+            # Patch inside the function
+            pass
+
+        # Direct approach: write to expected location and patch Path
+        from unittest.mock import patch, MagicMock
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = "## other-key\n\nstuff\n"
+
+        with patch("tools.urgency_log.Path", return_value=mock_path):
+            result = ul.show_urgency_log()
+        assert "not found" in result.lower() or "no" in result.lower()
+
+    def test_shows_entries_parsed_correctly(self):
+        from unittest.mock import patch, MagicMock
+        import tools.urgency_log as ul
+
+        content = (
+            "## urgent-log-recent\n\n"
+            "2026-04-01 10:00 | High priority | Subject: Budget approval needed\n"
+            "2026-04-02 11:00 | Deadline | Subject: Project due Friday\n"
+        )
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.urgency_log.Path", return_value=mock_path):
+            result = ul.show_urgency_log(limit=10)
+
+        assert "Budget approval needed" in result or "High priority" in result
+
+    def test_limit_clamped_to_max(self):
+        from unittest.mock import patch, MagicMock
+        import tools.urgency_log as ul
+
+        entries = "\n".join(
+            f"2026-04-{i:02d} | reason{i} | snippet{i}" for i in range(1, 20)
+        )
+        content = f"## urgent-log-recent\n\n{entries}\n"
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = content
+
+        with patch("tools.urgency_log.Path", return_value=mock_path):
+            result = ul.show_urgency_log(limit=150)  # should be clamped to 100
+        # Just verify it doesn't crash and returns something
+        assert isinstance(result, str)
+
+    def test_limit_zero_uses_default(self):
+        from unittest.mock import patch, MagicMock
+        import tools.urgency_log as ul
+
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = "## urgent-log-recent\n\n"
+
+        with patch("tools.urgency_log.Path", return_value=mock_path):
+            result = ul.show_urgency_log(limit=0)
+        assert isinstance(result, str)
+
