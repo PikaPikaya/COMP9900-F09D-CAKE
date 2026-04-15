@@ -58,3 +58,36 @@ class TestHandleShowUrgencyCommand:
         content = agent.current_session["messages"][-1]["content"]
         assert content == "/inbox"
 
+    def test_plain_text_not_rewritten(self):
+        from plugins.show_urgency_command import handle_show_urgency_command
+
+        agent = _make_agent("show me urgent emails")
+        handle_show_urgency_command(agent)
+        content = agent.current_session["messages"][-1]["content"]
+        assert "show_urgency_log" not in content
+
+    def test_empty_messages_does_not_crash(self):
+        from plugins.show_urgency_command import handle_show_urgency_command
+
+        agent = MagicMock()
+        agent.current_session = {"messages": []}
+        handle_show_urgency_command(agent)  # should not raise
+
+    def test_non_user_role_not_rewritten(self):
+        from plugins.show_urgency_command import handle_show_urgency_command
+
+        agent = MagicMock()
+        agent.current_session = {
+            "messages": [{"role": "assistant", "content": "/show-urgency"}]
+        }
+        handle_show_urgency_command(agent)
+        content = agent.current_session["messages"][-1]["content"]
+        assert content == "/show-urgency"
+
+    def test_rewritten_message_instructs_not_to_just_say_completed(self):
+        from plugins.show_urgency_command import handle_show_urgency_command
+
+        agent = _make_agent("/show-urgency")
+        handle_show_urgency_command(agent)
+        content = agent.current_session["messages"][-1]["content"]
+        assert "completed" in content.lower() or "result" in content.lower()
