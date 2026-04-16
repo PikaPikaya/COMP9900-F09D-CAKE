@@ -172,7 +172,7 @@ def _ensure_utc(dt: datetime) -> datetime:
 def _conflict_id(ev1_id: str, ev2_id: str, detected_date: str) -> str:
     """Deterministic short ID for a conflict between two events."""
     raw = f"{ev1_id}|{ev2_id}|{detected_date}"
-    return "conf_" + hashlib.md5(raw.encode()).hexdigest()[:12]
+    return "conf_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
 # ===========================================================================
@@ -425,7 +425,6 @@ def _times_conflict(
         return "time_overlap", mins
 
     # 2. Check buffer-zone conflict
-    buf = timedelta(minutes=buffer_minutes)
     # Gap between the two events (always non-negative here)
     if ea <= sb:
         gap = (sb - ea).total_seconds() / 60
@@ -876,9 +875,9 @@ def main() -> int:
         content_lines = raw.split("\n")
         ts_line = next(
             (
-                l.strip()
-                for l in content_lines
-                if l.strip() and not l.startswith("Memory:")
+                line.strip()
+                for line in content_lines
+                if line.strip() and not line.startswith("Memory:")
             ),
             None,
         )
@@ -1026,7 +1025,7 @@ def main() -> int:
     # 7c. notified-conflict-ids – read existing set
     notified_section = _read_section(meetings_content, "notified-conflict-ids")
     notified_ids: set[str] = {
-        l.strip() for l in notified_section.splitlines() if l.strip()
+        line.strip() for line in notified_section.splitlines() if line.strip()
     }
 
     # ------------------------------------------------------------------
@@ -1049,8 +1048,8 @@ def main() -> int:
 
             # Rebuild the block in conflicts_section with updated notified fields
             conflicts_section = conflicts_section.replace(
-                f"notified_telegram: false",
-                f"notified_telegram: true",
+                "notified_telegram: false",
+                "notified_telegram: true",
                 1,
             )
         else:

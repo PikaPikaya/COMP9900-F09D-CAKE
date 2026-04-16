@@ -40,4 +40,3 @@ def handle_show_urgency_command(agent):
 
 
 show_urgency_command_plugin = [handle_show_urgency_command]
-

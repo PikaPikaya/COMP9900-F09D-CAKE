@@ -149,6 +149,9 @@ def _detect_spam_newsletters(emails_csv: Path, project_root: Path) -> None:
         spam_memory_file = project_root / "data" / "spam_newsletters.md"
         prompt_path = project_root / "prompts" / "detect_spam_newsletters.md"
         memory = Memory(memory_file=str(spam_memory_file))
+        now_utc = datetime.now(
+            timezone.utc
+        )  # Define early so all return paths can update timestamp
 
         # ------------------------------------------------------------------ #
         # Determine last-scan boundary                                         #
@@ -187,6 +190,7 @@ def _detect_spam_newsletters(emails_csv: Path, project_root: Path) -> None:
 
         if not new_emails:
             _log("[SPAM] No new emails since last scan – skipping spam detection")
+            memory.write_memory("last-scan-timestamp", now_utc.isoformat())
             return
 
         _log(f"[SPAM] Classifying {len(new_emails)} new email(s) via LLM …")
@@ -194,7 +198,6 @@ def _detect_spam_newsletters(emails_csv: Path, project_root: Path) -> None:
         # ------------------------------------------------------------------ #
         # Format batch prompt                                                  #
         # ------------------------------------------------------------------ #
-        now_utc = datetime.now(timezone.utc)
         prompt_lines = [
             "=== CURRENT TIME ===",
             now_utc.strftime("%Y-%m-%d %H:%M:%S UTC (%A)"),

@@ -25,7 +25,6 @@ from tools import (
 )
 from tools.writing_style import get_writing_style
 
-
 # Create shared tool instances
 memory = Memory(memory_file="data/memory.md")
 web = WebFetch()  # For analyzing contact domains
@@ -131,7 +130,7 @@ def _run_crm_analysis() -> None:
         return
 
     data_dir = Path("data")
-    contacts_csv = data_dir / "contacts.csv"
+    data_dir / "contacts.csv"
     memory_file = Path("data/memory.md")
 
     # Check if memory already has CRM data
