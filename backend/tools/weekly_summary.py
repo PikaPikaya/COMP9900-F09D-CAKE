@@ -54,4 +54,3 @@ def show_weekly_summary() -> str:
         )
 
     return f"## {key}\n\n{block}"
-

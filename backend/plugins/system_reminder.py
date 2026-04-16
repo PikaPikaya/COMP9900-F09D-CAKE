@@ -20,12 +20,13 @@ REMINDERS_DIR = Path(__file__).parent.parent / "prompts" / "system-reminders"
 
 def _parse_frontmatter(text):
     """Parse YAML frontmatter from markdown."""
-    if not text.startswith('---'):
+    if not text.startswith("---"):
         return {}, text
-    parts = text.split('---', 2)
+    parts = text.split("---", 2)
     if len(parts) < 3:
         return {}, text
     import yaml
+
     return yaml.safe_load(parts[1]) or {}, parts[2].strip()
 
 
@@ -37,8 +38,11 @@ def _load_reminders(reminders_dir):
     reminders = {}
     for f in reminders_dir.glob("*.md"):
         meta, body = _parse_frontmatter(f.read_text(encoding="utf-8"))
-        if meta.get('name'):
-            reminders[meta['name']] = {'content': body, 'triggers': meta.get('triggers', [])}
+        if meta.get("name"):
+            reminders[meta["name"]] = {
+                "content": body,
+                "triggers": meta.get("triggers", []),
+            }
     return reminders
 
 
@@ -53,21 +57,25 @@ def _matches_pattern(pattern, value):
 def _find_reminder(reminders, tool_name, args):
     """Find matching reminder content."""
     for reminder in reminders.values():
-        for trigger in reminder['triggers']:
-            if trigger.get('tool') and trigger['tool'] != tool_name:
+        for trigger in reminder["triggers"]:
+            if trigger.get("tool") and trigger["tool"] != tool_name:
                 continue
-            if trigger.get('path_pattern'):
-                path = args.get('path') or args.get('file_path', '')
-                if not _matches_pattern(trigger['path_pattern'], path):
+            if trigger.get("path_pattern"):
+                path = args.get("path") or args.get("file_path", "")
+                if not _matches_pattern(trigger["path_pattern"], path):
                     continue
-            if trigger.get('command_pattern'):
-                cmd = args.get('command') or args.get('cmd', '') or args.get('shell', '')
-                if not _matches_pattern(trigger['command_pattern'], cmd):
+            if trigger.get("command_pattern"):
+                cmd = (
+                    args.get("command") or args.get("cmd", "") or args.get("shell", "")
+                )
+                if not _matches_pattern(trigger["command_pattern"], cmd):
                     continue
             # All conditions matched
-            content = reminder['content']
-            path = args.get('path') or args.get('file_path', '')
-            return content.replace('${file_path}', path).replace('${tool_name}', tool_name)
+            content = reminder["content"]
+            path = args.get("path") or args.get("file_path", "")
+            return content.replace("${file_path}", path).replace(
+                "${tool_name}", tool_name
+            )
     return None
 
 
@@ -76,22 +84,22 @@ _REMINDERS = _load_reminders(REMINDERS_DIR)
 
 
 @after_each_tool
-def inject_reminder(agent: 'Agent') -> None:
+def inject_reminder(agent: "Agent") -> None:
     """Inject matching system reminder into tool result."""
-    trace = agent.current_session.get('trace', [])
-    messages = agent.current_session.get('messages', [])
+    trace = agent.current_session.get("trace", [])
+    messages = agent.current_session.get("messages", [])
     if not trace or not messages:
         return
 
     last = trace[-1]
-    if last.get('type') != 'tool_result':
+    if last.get("type") != "tool_result":
         return
 
-    content = _find_reminder(_REMINDERS, last.get('name', ''), last.get('args', {}))
+    content = _find_reminder(_REMINDERS, last.get("name", ""), last.get("args", {}))
     if content:
         for msg in reversed(messages):
-            if msg.get('role') == 'tool':
-                msg['content'] = msg.get('content', '') + '\n\n' + content
+            if msg.get("role") == "tool":
+                msg["content"] = msg.get("content", "") + "\n\n" + content
                 break
 
 

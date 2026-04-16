@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import os
 import re
 import sys
@@ -327,9 +328,6 @@ def _format_emails_for_llm(
     lines.append("")
 
     return "\n".join(lines)
-
-
-import html
 
 
 def _escape_telegram_html(text: str) -> str:

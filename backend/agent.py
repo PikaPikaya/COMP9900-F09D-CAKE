@@ -15,9 +15,15 @@ from connectonion.useful_plugins import re_act, skills
 from plugins import web_approval_plugin, show_urgency_command_plugin
 from plugins.system_reminder import system_reminder
 from plugins.writing_style import writing_style_plugin
-from tools import TelegramBotNotifier, show_urgency_log, sync_inbox, show_weekly_summary
+from tools import (
+    TelegramBotNotifier,
+    show_urgency_log,
+    sync_inbox,
+    show_weekly_summary,
+    meeting_summary,
+    show_spam_newsletters,
+)
 from tools.writing_style import get_writing_style
-
 
 # Create shared tool instances
 memory = Memory(memory_file="data/memory.md")
@@ -124,7 +130,7 @@ def _run_crm_analysis() -> None:
         return
 
     data_dir = Path("data")
-    contacts_csv = data_dir / "contacts.csv"
+    data_dir / "contacts.csv"
     memory_file = Path("data/memory.md")
 
     # Check if memory already has CRM data
@@ -179,6 +185,8 @@ tools.extend(
         show_weekly_summary,
         sync_inbox,
         get_writing_style,
+        meeting_summary,
+        show_spam_newsletters,
     ]
 )
 

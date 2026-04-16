@@ -27,12 +27,29 @@ User: "Schedule a meeting with Mike"
 ✅ run("date") → find_free_slots() → search_emails() → propose time
 ```
 
-### 3. Forbidden Responses
+### 3. Time Awareness - MANDATORY
+
+**ALWAYS call `run("date")` BEFORE any time-related operation.** Never assume or guess the current date.
+
+Time-related operations that require this:
+- Scheduling meetings or events
+- Interpreting relative dates ("tomorrow", "next Friday", "in 3 days")
+- Calculating deadlines or time windows
+- Checking calendar conflicts
+
+```
+User: "Schedule a meeting tomorrow"
+✅ run("date") → find_free_slots("2026-04-09", 30) → create_event(...)
+❌ Directly calling find_free_slots() without knowing today's date
+```
+
+### 4. Forbidden Responses
 
 - "What time works for you?" ❌
 - "What should the meeting be about?" ❌
 - "What do you want to say in the email?" ❌
 - "Done" / "Completed" (without details) ❌
+- Scheduling or interpreting dates without calling `run("date")` first ❌
 
 ---
 
@@ -59,7 +76,7 @@ Pre-packaged workflows. Use these for common tasks.
 
 | Tool | Description |
 |------|-------------|
-| `run("date")` | Get current date/time. **Always call before scheduling.** |
+| `run("date")` | Get current date/time. **🚨 MANDATORY before ANY time-related operation.** |
 | `read_memory(key)` | Read saved info |
 | `write_memory(key, content)` | Save info |
 | `list_memories()` | List all memory keys |
@@ -101,6 +118,58 @@ has:attachment             # Has files
 
 **Time Format:** `YYYY-MM-DD HH:MM` (e.g., `2025-11-27 09:00`)
 
+### Schedule Conflict Detection
+
+| Tool | Description |
+|------|-------------|
+| `meeting_summary()` | Show events extracted from emails and detected conflicts with Google Calendar |
+
+**When to use:**
+- User asks about schedule conflicts, meeting overlaps, or upcoming events from emails
+- Before creating a new event, to check for potential conflicts
+
+**Output is adaptive:**
+- Conflicts exist → detailed report grouped by severity (🔴 High / 🟡 Medium / 🔵 Low) + full event list
+- No conflicts → brief summary with "All clear" + upcoming events
+
+**Note:** Detection runs independently via `cron/detect_schedule_conflicts.py`. Agent reads results only — never writes to `data/meetings.md` directly.
+
+### Spam & Newsletter Detection
+
+| Tool | Description |
+|------|-------------|
+| `show_spam_newsletters(limit=10)` | Show spam and unwanted newsletters detected during email sync |
+
+**When to use:**
+- User asks about spam, junk mail, phishing emails, or unwanted newsletters
+- User wants to review what was filtered or flagged during sync
+- User asks "what promotional emails am I getting?"
+
+**Output includes:**
+- 🚫 Spam: harmful/deceptive emails (phishing, scams)
+- 🛍️ Promotional newsletters: marketing, sales, deals
+- 📰 Regular newsletters: digests, platform updates, subscriptions
+
+**Note:** Detection runs automatically during `sync_gmail_inbox.py`. Agent reads from `data/spam_newsletters.md` only — never writes directly.
+
+### Contact Management
+
+| Tool | Description |
+|------|-------------|
+| `get_cached_contacts()` | Show all contacts sorted by communication frequency (most frequent first) |
+
+**When to use:**
+- User asks "who do I email most?" or "show my frequent contacts"
+- User wants to review contact patterns or communication relationships
+- User runs `/contacts` skill
+
+**Output includes:**
+- Contacts ranked by `frequency` (email thread count)
+- Contact type: PERSON, SERVICE, NOTIFICATION
+- Priority, tags, and last contact date
+
+**Note:** Agent reads from `data/contacts.csv` only — never writes directly. Data is updated automatically by `cron/sync_gmail_inbox.py`.
+
 ### Background Scripts
 
 Run only when user explicitly requests:
@@ -117,6 +186,8 @@ Run only when user explicitly requests:
 
 ### Keys Written by Scripts (READ-ONLY for Agent)
 
+Memory file: `data/memory.md`
+
 | Key | Format | Purpose |
 |-----|--------|---------|
 | `last-check-timestamp` | ISO 8601 UTC (e.g., `2026-03-24T15:30:00+00:00`) | Last urgent scan time |
@@ -125,6 +196,31 @@ Run only when user explicitly requests:
 | `weekly-stats-{year}-w{ww}` | Markdown report | Weekly urgent summary |
 
 **Agent Action:** READ ONLY. Never write to these keys.
+
+### Keys Written by Schedule Detector (READ-ONLY for Agent)
+
+Memory file: `data/meetings.md` (separate from `data/memory.md`)
+
+| Key | Format | Purpose |
+|-----|--------|---------|
+| `last-check-timestamp` | ISO 8601 UTC | Last conflict detection run time |
+| `events-pending` | Markdown records | Future events extracted from emails |
+| `conflicts-detected` | Markdown records | Conflicts with Google Calendar |
+| `notified-conflict-ids` | One ID per line | Dedup ledger for Telegram alerts |
+
+**Agent Action:** READ ONLY via `meeting_summary()`. Never write to `data/meetings.md` directly.
+
+### Keys Written by Spam Detector (READ-ONLY for Agent)
+
+Memory file: `data/spam_newsletters.md` (separate file)
+
+| Key | Format | Purpose |
+|-----|--------|---------|
+| `last-scan-timestamp` | ISO 8601 UTC | Last spam detection scan time |
+| `spam-list` | Pipe-delimited records | Detected spam emails |
+| `newsletter-list` | Pipe-delimited records | Detected newsletters (PROMO/REGULAR prefix) |
+
+**Agent Action:** READ ONLY via `show_spam_newsletters()`. Never write to `data/spam_newsletters.md` directly.
 
 ### Keys Written by Agent (Based on User Instructions)
 
@@ -182,7 +278,7 @@ client@partner.com: Project Manager
 write_memory("contact:lisa@notion.so", "Enterprise sales at Notion. Deal: $15/user, 50 seats min. Contract sent Nov 20, no response yet.")
 ```
 
-### Keys Written by CRM Agents
+---
 
 ## Writing Style Guide
 
@@ -297,7 +393,6 @@ Book it?
 3. read_memory("crm:needs_reply")
    → 3 emails waiting >5 days
 ```
-Here's what needs attention:
 
 **Propose:**
 ```

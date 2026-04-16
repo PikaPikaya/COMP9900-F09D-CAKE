@@ -1,7 +1,7 @@
 """Tests for Google OAuth credentials handling."""
 
 import pytest
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 
 
 class TestCredentialsWithoutClientSecrets:
@@ -19,8 +19,8 @@ class TestCredentialsWithoutClientSecrets:
             client_secret=None,
             scopes=[
                 "https://www.googleapis.com/auth/gmail.readonly",
-                "https://www.googleapis.com/auth/gmail.modify"
-            ]
+                "https://www.googleapis.com/auth/gmail.modify",
+            ],
         )
 
         assert creds.token == "test_access_token"
@@ -28,7 +28,7 @@ class TestCredentialsWithoutClientSecrets:
         assert creds.client_id is None
         assert creds.client_secret is None
 
-    @patch('googleapiclient.discovery.build')
+    @patch("googleapiclient.discovery.build")
     def test_gmail_service_builds_with_none_credentials(self, mock_build):
         """Verify Gmail service can be built with client_id=None."""
         from google.oauth2.credentials import Credentials
@@ -45,19 +45,23 @@ class TestCredentialsWithoutClientSecrets:
         )
 
         from googleapiclient.discovery import build
-        service = build('gmail', 'v1', credentials=creds)
 
-        mock_build.assert_called_once_with('gmail', 'v1', credentials=creds)
+        service = build("gmail", "v1", credentials=creds)
+
+        mock_build.assert_called_once_with("gmail", "v1", credentials=creds)
         assert service == mock_service
 
 
 class TestCredentialsFromEnv:
     """Test loading credentials from environment variables."""
 
-    @patch.dict('os.environ', {
-        'GOOGLE_ACCESS_TOKEN': 'env_access_token',
-        'GOOGLE_REFRESH_TOKEN': 'env_refresh_token'
-    })
+    @patch.dict(
+        "os.environ",
+        {
+            "GOOGLE_ACCESS_TOKEN": "env_access_token",
+            "GOOGLE_REFRESH_TOKEN": "env_refresh_token",
+        },
+    )
     def test_loads_tokens_from_env(self):
         """Verify tokens can be loaded from environment."""
         import os
@@ -68,7 +72,7 @@ class TestCredentialsFromEnv:
         assert access_token == "env_access_token"
         assert refresh_token == "env_refresh_token"
 
-    @patch.dict('os.environ', {}, clear=True)
+    @patch.dict("os.environ", {}, clear=True)
     def test_returns_none_when_env_missing(self):
         """Verify None returned when env vars missing."""
         import os
@@ -110,11 +114,11 @@ class TestCredentialsIntegration:
             client_secret=None,
             scopes=[
                 "https://www.googleapis.com/auth/gmail.readonly",
-                "https://www.googleapis.com/auth/gmail.modify"
-            ]
+                "https://www.googleapis.com/auth/gmail.modify",
+            ],
         )
 
-        service = build('gmail', 'v1', credentials=creds)
-        profile = service.users().getProfile(userId='me').execute()
+        service = build("gmail", "v1", credentials=creds)
+        profile = service.users().getProfile(userId="me").execute()
 
-        assert 'emailAddress' in profile
+        assert "emailAddress" in profile

@@ -16,7 +16,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import sys
@@ -31,9 +30,7 @@ from pydantic import BaseModel
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from connectonion import Memory  # noqa: E402
 from connectonion.llm_do import llm_do  # noqa: E402
-
 
 # ============================================================================
 # Pydantic Models for LLM Structured Output
@@ -529,11 +526,6 @@ def main() -> int:
     data_dir.mkdir(parents=True, exist_ok=True)
 
     writing_style_file = data_dir / "writing_style.md"
-    memory_file = data_dir / "memory.md"
-
-    # Initialize memory
-    memory = Memory(memory_file=str(memory_file))
-
     # ========================================================================
     # Step 1: Read last check timestamp
     # ========================================================================
@@ -654,7 +646,7 @@ def main() -> int:
         ]
 
         # Add existing profiles that weren't re-analyzed
-        existing_recipients = set(existing_styles.get("profiles", {}).keys())
+        set(existing_styles.get("profiles", {}).keys())
         new_recipients = {p["recipient"] for p in new_profiles}
 
         # Keep existing profiles not in new analysis
