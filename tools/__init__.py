@@ -6,6 +6,7 @@ from .sync_inbox import sync_inbox
 from .weekly_summary import show_weekly_summary
 from .meeting_summary import meeting_summary
 from .spam_report import show_spam_newsletters
+from .unsubscribe import unsubscribe_email
 
 __all__ = [
     "TelegramBotNotifier",
@@ -14,4 +15,5 @@ __all__ = [
     "show_weekly_summary",
     "meeting_summary",
     "show_spam_newsletters",
+    "unsubscribe_email",
 ]

@@ -19,9 +19,9 @@ from tools import (
     TelegramBotNotifier,
     show_urgency_log,
     sync_inbox,
-    show_weekly_summary,
     meeting_summary,
     show_spam_newsletters,
+    unsubscribe_email,
 )
 from tools.writing_style import get_writing_style
 
@@ -182,11 +182,11 @@ tools.extend(
         todo,
         telegram_notifier,
         show_urgency_log,
-        show_weekly_summary,
         sync_inbox,
         get_writing_style,
         meeting_summary,
         show_spam_newsletters,
+        unsubscribe_email,
     ]
 )
 
@@ -214,4 +214,4 @@ if __name__ == "__main__":
     #     "Initialize the CRM database with top 5 contacts from recent 500 emails"
     # )
     # print(result)
-    host(create_agent, trust=open, port=8000)
+    host(create_agent, trust=open, port=8000, relay_url=None)
