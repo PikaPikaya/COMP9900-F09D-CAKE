@@ -1,8 +1,8 @@
 ---
 name: urgent-detection-result
 triggers:
-  - tool: run
-    command_pattern: ["*cron/detect_urgent_emails.py*", "*cron\\detect_urgent_emails.py*"]
+  - tool: Bash
+    command_pattern: "*detect_urgent_emails.py*"
 ---
 
 <system-reminder>

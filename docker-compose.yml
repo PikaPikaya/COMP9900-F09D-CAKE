@@ -1,0 +1,17 @@
+services:
+  email-agent:
+    image: ghcr.io/unsw-cse-comp99-3900/capstone-project-26t1-9900-f09d-cake:latest
+    container_name: email-agent
+    pull_policy: always
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./.env
+    volumes:
+      - email-agent-data:/app/data
+      - email-agent-co:/app/.co
+
+volumes:
+  email-agent-data:
+  email-agent-co:
