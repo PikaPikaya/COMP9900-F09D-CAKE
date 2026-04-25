@@ -12,18 +12,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           ref: ${{ github.head_ref }}
-      - uses: actions/setup-python@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: Run Ruff
         run: |
           pip install ruff
           ruff check . --fix
           ruff format .
+
       - name: Auto-commit changes
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
@@ -32,41 +38,63 @@ jobs:
   security:
     name: Security Scan
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
-      - name: Install & Scan
+
+      - name: Install dependencies and run security scan
         run: |
-          pip install -r requirements.txt pip-audit bandit
-          pip-audit -r requirements.txt
+          pip install -r requirements.txt
+          pip install pip-audit bandit
+
+          # Ignore upstream vulnerability caused by LiteLLM
+          # litellm==1.83.7 pins python-dotenv==1.0.1
+          # CVE-2026-28684 is fixed in python-dotenv>=1.2.2
+          # but cannot be upgraded until LiteLLM updates its dependency constraints
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-28684
+
           bandit -r agent.py tools plugins cron -ll
 
   test:
     name: Unit Tests
     needs: [lint]
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
-      - name: Run tests
+
+      - name: Install dependencies and run tests
         run: |
-          pip install -r requirements.txt pytest pytest-cov
+          pip install -r requirements.txt
+          pip install pytest pytest-cov
+
           pytest tests/ -m "not real_api"
 
   docker-publish:
     name: Docker Build & Push
     needs: [test, security]
     runs-on: ubuntu-latest
+
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
     permissions:
       contents: read
       packages: write
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -85,7 +113,7 @@ jobs:
         id: repo
         run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
-      - name: Build and Push
+      - name: Build and Push Docker Image
         uses: docker/build-push-action@v5
         with:
           context: .
