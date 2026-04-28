@@ -10,17 +10,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-from connectonion import Agent, Memory, WebFetch, Shell, TodoList, host
+from connectonion import Agent, Memory, Shell, TodoList, WebFetch, host
 from connectonion.useful_plugins import re_act, skills
-from plugins import web_approval_plugin, show_urgency_command_plugin
+from plugins import show_urgency_command_plugin, web_approval_plugin
 from plugins.system_reminder import system_reminder
 from plugins.writing_style import writing_style_plugin
 from tools import (
     TelegramBotNotifier,
-    show_urgency_log,
-    sync_inbox,
     meeting_summary,
     show_spam_newsletters,
+    show_urgency_log,
+    sync_inbox,
     unsubscribe_email,
 )
 from tools.writing_style import get_writing_style
@@ -54,7 +54,7 @@ if has_gmail:
     tools.append(GoogleCalendar())
     plugins.append(web_approval_plugin)
 elif has_outlook:
-    from connectonion import Outlook, MicrosoftCalendar
+    from connectonion import MicrosoftCalendar, Outlook
 
     tools.append(Outlook())
     tools.append(MicrosoftCalendar())
@@ -143,7 +143,8 @@ def _run_crm_analysis() -> None:
     print("[INIT] Running CRM analysis...")
 
     # Create CRM init sub-agent
-    from connectonion import Gmail as GmailTool, GoogleCalendar
+    from connectonion import Gmail as GmailTool
+    from connectonion import GoogleCalendar
 
     crm_tools = [GmailTool(), GoogleCalendar(), memory, web]
 
@@ -214,4 +215,4 @@ if __name__ == "__main__":
     #     "Initialize the CRM database with top 5 contacts from recent 500 emails"
     # )
     # print(result)
-    host(create_agent, trust=open, port=8000, relay_url=None)
+    host(create_agent, trust=open, port=8000)
