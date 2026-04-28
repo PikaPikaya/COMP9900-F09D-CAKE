@@ -101,11 +101,11 @@ def _run_initial_sync() -> bool:
         if script.exists():
             try:
                 result = subprocess.run(
-                    [sys.executable, str(script), "--days-back=30"],
+                    [sys.executable, str(script), "--days-back=7"],
                     cwd=str(Path.cwd()),
                     capture_output=True,
                     text=True,
-                    timeout=300,
+                    timeout=600,
                 )
                 if result.returncode == 0:
                     print("[INIT] Initial sync completed.")
@@ -113,7 +113,7 @@ def _run_initial_sync() -> bool:
                 else:
                     print(f"[INIT] Sync failed: {result.stderr}")
             except subprocess.TimeoutExpired:
-                print("[INIT] Sync timed out after 300s.")
+                print("[INIT] Sync timed out after 600s.")
             except Exception as exc:
                 print(f"[INIT] Sync error: {exc}")
         else:

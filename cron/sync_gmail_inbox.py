@@ -376,7 +376,9 @@ def main() -> int:
             _detect_spam_newsletters(emails_csv, project_root)
 
             # Sync contacts using official method (preserves CRM data)
-            contact_result = gmail.sync_contacts(exclude_domains=args.exclude_domains)
+            contact_result = gmail.sync_contacts(
+                max_emails=30, exclude_domains=args.exclude_domains
+            )
             _log(f"[run #{run_count}] {contact_result}")
 
             # Identify new contacts by comparing before and after
